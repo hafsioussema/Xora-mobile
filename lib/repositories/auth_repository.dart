@@ -1,0 +1,111 @@
+/// Repository d'authentification
+/// Abstrait la logique d'accès aux données (API + Storage)
+
+import 'dart:convert';
+import '../models/auth_request_model.dart';
+import '../models/auth_response_model.dart';
+import '../models/user_model.dart';
+import 'api_service.dart';
+import 'local_storage_service.dart';
+
+class AuthRepository {
+  final ApiService _apiService = ApiService();
+  final LocalStorageService _storageService = LocalStorageService();
+
+  /// Enregistrer un nouvel utilisateur
+  Future<UserModel> register({
+    required String email,
+    required String password,
+    required String firstName,
+    required String lastName,
+    String? bio,
+    String? walletAddress,
+  }) async {
+    final request = RegisterRequest(
+      email: email,
+      password: password,
+      firstName: firstName,
+      lastName: lastName,
+      bio: bio,
+      walletAddress: walletAddress,
+    );
+
+    final response = await _apiService.register(request);
+    await _storageService.saveTokens(
+      response.accessToken,
+      response.refreshToken,
+    );
+    await _storageService.saveUserData(jsonEncode(response.user.toJson()));
+    return response.user;
+  }
+
+  /// Connexion utilisateur
+  Future<UserModel> login({
+    required String email,
+    required String password,
+  }) async {
+    final request = LoginRequest(email: email, password: password);
+    final response = await _apiService.login(request);
+    await _storageService.saveTokens(
+      response.accessToken,
+      response.refreshToken,
+    );
+    await _storageService.saveUserData(jsonEncode(response.user.toJson()));
+    return response.user;
+  }
+
+  /// Déconnexion utilisateur
+  Future<void> logout() async {
+    await _apiService.logout();
+    await _storageService.clearAll();
+  }
+
+  /// Récupérer l'utilisateur actuel
+  Future<UserModel> getCurrentUser() async {
+    final userData = await _storageService.getUserData();
+    if (userData != null) {
+      final user = UserModel.fromJson(jsonDecode(userData));
+      return user;
+    }
+
+    final data = await _apiService.getCurrentUser();
+    final user = UserModel.fromJson(data);
+    await _storageService.saveUserData(jsonEncode(user.toJson()));
+    return user;
+  }
+
+  /// Mettre à jour le profil utilisateur
+  Future<UserModel> updateProfile({
+    String? firstName,
+    String? lastName,
+    String? bio,
+    String? walletAddress,
+  }) async {
+    final data = <String, dynamic>{};
+    if (firstName != null) data['firstName'] = firstName;
+    if (lastName != null) data['lastName'] = lastName;
+    if (bio != null) data['bio'] = bio;
+    if (walletAddress != null) data['walletAddress'] = walletAddress;
+
+    final response = await _apiService.updateProfile(data);
+    final user = UserModel.fromJson(response);
+    await _storageService.saveUserData(jsonEncode(user.toJson()));
+    return user;
+  }
+
+  /// Vérifier si l'utilisateur est authentifié
+  Future<bool> isAuthenticated() async {
+    return await _storageService.isAuthenticated();
+  }
+
+  /// Rafraîchir le token d'accès
+  Future<void> refreshAccessToken() async {
+    final refreshToken = await _storageService.getRefreshToken();
+    if (refreshToken == null) {
+      throw Exception('No refresh token available');
+    }
+
+    final response = await _apiService.refreshToken(refreshToken);
+    await _storageService.updateAccessToken(response['access_token']);
+  }
+}
