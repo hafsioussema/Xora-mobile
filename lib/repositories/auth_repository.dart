@@ -5,8 +5,8 @@ import 'dart:convert';
 import '../models/auth_request_model.dart';
 import '../models/auth_response_model.dart';
 import '../models/user_model.dart';
-import 'api_service.dart';
-import 'local_storage_service.dart';
+import '../services/api_service.dart';
+import '../services/local_storage_service.dart';
 
 class AuthRepository {
   final ApiService _apiService = ApiService();

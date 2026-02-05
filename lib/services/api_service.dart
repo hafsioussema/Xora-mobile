@@ -15,7 +15,7 @@ class ApiService {
 
   final String baseUrl = const String.fromEnvironment(
     'API_URL',
-    defaultValue: 'http://localhost:3001/api',
+    defaultValue: 'http://127.0.0.1:3001/api',
   );
 
   factory ApiService() {
@@ -30,8 +30,8 @@ class ApiService {
   void _setupDio() {
     _dio = Dio(BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -118,6 +118,12 @@ class ApiService {
     try {
       await _dio.post('/auth/logout');
     } on DioException catch (e) {
+      // Pour le logout, on ignore les erreurs 401 (token expiré/invalide)
+      // car le but est d'invalider le token côté serveur
+      if (e.response?.statusCode == 401) {
+        _logger.w('Token already invalidated (401), proceeding with logout');
+        return;
+      }
       _logger.e('Logout error: ${e.message}');
       throw _handleError(e);
     }

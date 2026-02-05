@@ -6,6 +6,7 @@ import 'viewmodels/auth_viewmodel.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,15 +37,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'PromptChain',
-      theme: ThemeData(
-        useMaterial3: true,
-        primarySwatch: Colors.blue,
-        primaryColor: const Color(0xFF2563EB),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF2563EB),
-          elevation: 0,
-        ),
-      ),
+      theme: AppTheme.darkTheme,
       home: Consumer<AuthViewModel>(
         builder: (context, authViewModel, _) {
           if (authViewModel.isLoading) {
