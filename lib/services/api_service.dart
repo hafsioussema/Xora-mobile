@@ -20,7 +20,7 @@ class ApiService {
   final String baseUrl = kIsWeb
       ? 'http://localhost:3001/api'
       // : 'http://10.0.2.2:3001/api'; // For Android Emulator
-      : 'http://172.16.8.149:3001/api'; // ✅ For Physical Phone on WiFi
+      : 'http://192.168.1.21:3001/api'; // ✅ For Physical Phone on WiFi
   
   factory ApiService() {
     return _instance;

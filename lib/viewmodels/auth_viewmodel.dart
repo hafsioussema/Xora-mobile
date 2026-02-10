@@ -28,13 +28,20 @@ class AuthViewModel extends ChangeNotifier {
   Future<void> checkAuthStatus() async {
     _setLoading(true);
     try {
-      final isAuth = await _repository.isAuthenticated();
-      if (isAuth) {
-        _user = await _repository.getCurrentUser();
-        _isAuthenticated = true;
-      } else {
-        _isAuthenticated = false;
-      }
+      // Add a timeout to prevent hanging on slow network/API
+      await Future.any([
+        _repository.isAuthenticated().then((isAuth) async {
+          if (isAuth) {
+            _user = await _repository.getCurrentUser();
+            _isAuthenticated = true;
+          } else {
+            _isAuthenticated = false;
+          }
+        }),
+        Future.delayed(const Duration(seconds: 3)).then((_) {
+          debugPrint("Auth check timed out, proceeding to entry screen");
+        }),
+      ]);
       _clearError();
     } catch (e) {
       _setError(e.toString());

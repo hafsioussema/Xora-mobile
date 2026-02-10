@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'services/local_storage_service.dart';
 import 'services/api_service.dart';
 import 'viewmodels/auth_viewmodel.dart';
+import 'screens/entry_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
@@ -38,12 +39,13 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'PromptChain',
       theme: AppTheme.darkTheme,
+      debugShowCheckedModeBanner: false,
       home: Consumer<AuthViewModel>(
         builder: (context, authViewModel, _) {
           if (authViewModel.isLoading) {
             return const Scaffold(
               body: Center(
-                child: CircularProgressIndicator(),
+                child: CircularProgressIndicator(color: AppTheme.neonCyan),
               ),
             );
           }
@@ -52,69 +54,18 @@ class MyApp extends StatelessWidget {
             return DashboardScreen(
               onLogout: () {
                 authViewModel.logout();
+                Navigator.popUntil(context, (route) => route.isFirst);
               },
             );
           }
 
-          return AuthRouter(authViewModel: authViewModel);
+          return const EntryScreen();
         },
       ),
+      routes: {
+        '/login': (context) => const LoginScreen(),
+        '/register': (context) => const RegisterScreen(),
+      },
     );
-  }
-}
-
-class AuthRouter extends StatefulWidget {
-  final AuthViewModel authViewModel;
-
-  const AuthRouter({
-    Key? key,
-    required this.authViewModel,
-  }) : super(key: key);
-
-  @override
-  State<AuthRouter> createState() => _AuthRouterState();
-}
-
-class _AuthRouterState extends State<AuthRouter> {
-  int _currentPage = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    return PageView(
-      onPageChanged: (index) => setState(() => _currentPage = index),
-      children: [
-        LoginScreen(
-          onNavigateToRegister: () {
-            _pageViewController.nextPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            );
-          },
-          onLoginSuccess: () {
-            // Navigation sera gérée par l'état du ViewModel
-          },
-        ),
-        RegisterScreen(
-          onNavigateToLogin: () {
-            _pageViewController.previousPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            );
-          },
-          onRegisterSuccess: () {
-            // Navigation sera gérée par l'état du ViewModel
-          },
-        ),
-      ],
-      controller: _pageViewController,
-    );
-  }
-
-  late PageController _pageViewController = PageController();
-
-  @override
-  void dispose() {
-    _pageViewController.dispose();
-    super.dispose();
   }
 }
