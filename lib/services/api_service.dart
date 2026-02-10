@@ -2,9 +2,11 @@
 /// Centralise toutes les requêtes HTTP
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
 import '../models/auth_request_model.dart';
 import '../models/auth_response_model.dart';
+import '../models/web3_models.dart';
 import 'local_storage_service.dart';
 
 class ApiService {
@@ -13,11 +15,9 @@ class ApiService {
   late Logger _logger;
   late LocalStorageService _storageService;
 
-  final String baseUrl = const String.fromEnvironment(
-    'API_URL',
-    defaultValue: 'http://127.0.0.1:3001/api',
-  );
-
+  final String baseUrl = kIsWeb
+      ? 'http://localhost:3001/api' // <-- must match the browser's URL
+      : 'http://192.168.1.5:3001/api';
   factory ApiService() {
     return _instance;
   }
@@ -149,6 +149,36 @@ class ApiService {
       return response.data;
     } on DioException catch (e) {
       _logger.e('Update profile error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  // ========== WEB3 AUTHENTICATION ==========
+
+  /// Obtenir un nonce pour l'authentification Web3
+  Future<Web3NonceResponse> getWeb3Nonce(String walletAddress) async {
+    try {
+      final response = await _dio.get(
+        '/auth/web3/nonce',
+        queryParameters: {'walletAddress': walletAddress},
+      );
+      return Web3NonceResponse.fromJson(response.data);
+    } on DioException catch (e) {
+      _logger.e('Get Web3 nonce error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Vérifier une signature Web3 et s'authentifier
+  Future<AuthResponse> verifyWeb3Signature(Web3VerifyRequest request) async {
+    try {
+      final response = await _dio.post(
+        '/auth/web3/verify',
+        data: request.toJson(),
+      );
+      return AuthResponse.fromJson(response.data);
+    } on DioException catch (e) {
+      _logger.e('Verify Web3 signature error: ${e.message}');
       throw _handleError(e);
     }
   }

@@ -132,6 +132,38 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  // ========== WEB3 AUTHENTICATION ==========
+
+  /// Se connecter avec un wallet Web3 (SIWE)
+  Future<void> loginWithWallet(BuildContext context) async {
+    _setLoading(true);
+    try {
+      _user = await _repository.loginWithWallet(context);
+      _isAuthenticated = true;
+      _clearError();
+    } catch (e) {
+      _setError('Erreur de connexion Web3: ${e.toString()}');
+      _isAuthenticated = false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Déconnecter le wallet Web3
+  Future<void> disconnectWallet() async {
+    try {
+      await _repository.disconnectWallet();
+    } catch (e) {
+      _setError('Erreur lors de la déconnexion du wallet: ${e.toString()}');
+    }
+  }
+
+  /// Vérifier si un wallet est connecté
+  bool get isWalletConnected => _repository.isWalletConnected;
+
+  /// Obtenir l'adresse du wallet connecté
+  String? get connectedWalletAddress => _repository.connectedWalletAddress;
+
   // ========== HELPERS ==========
 
   void _setLoading(bool value) {

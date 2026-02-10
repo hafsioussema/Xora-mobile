@@ -2,15 +2,17 @@
 /// Abstrait la logique d'accès aux données (API + Storage)
 
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import '../models/auth_request_model.dart';
-import '../models/auth_response_model.dart';
 import '../models/user_model.dart';
 import '../services/api_service.dart';
 import '../services/local_storage_service.dart';
+import '../services/web3_auth_service.dart';
 
 class AuthRepository {
   final ApiService _apiService = ApiService();
   final LocalStorageService _storageService = LocalStorageService();
+  final Web3AuthService _web3Service = Web3AuthService();
 
   /// Enregistrer un nouvel utilisateur
   Future<UserModel> register({
@@ -108,4 +110,28 @@ class AuthRepository {
     final response = await _apiService.refreshToken(refreshToken);
     await _storageService.updateAccessToken(response['access_token']);
   }
+
+  // ========== WEB3 AUTHENTICATION ==========
+
+  /// Connexion avec wallet Web3 (SIWE)
+  Future<UserModel> loginWithWallet(BuildContext context) async {
+    final response = await _web3Service.authenticateWithWallet(context);
+    await _storageService.saveTokens(
+      response.accessToken,
+      response.refreshToken,
+    );
+    await _storageService.saveUserData(jsonEncode(response.user.toJson()));
+    return response.user;
+  }
+
+  /// Déconnecter le wallet Web3
+  Future<void> disconnectWallet() async {
+    await _web3Service.disconnect();
+  }
+
+  /// Vérifier si un wallet est connecté
+  bool get isWalletConnected => _web3Service.isConnected;
+
+  /// Obtenir l'adresse du wallet connecté
+  String? get connectedWalletAddress => _web3Service.connectedAddress;
 }
