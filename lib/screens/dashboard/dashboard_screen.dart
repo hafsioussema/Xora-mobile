@@ -3,6 +3,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
+import '../../widgets/link_wallet_button.dart';
+import '../../theme/app_theme.dart';
 
 class DashboardScreen extends StatelessWidget {
   final VoidCallback onLogout;
@@ -149,6 +151,18 @@ class DashboardScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                const SizedBox(height: 24),
+
+                // Wallet Section (FLOW A - Link Wallet)
+                const Text(
+                  'Web3 Wallet',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const LinkWalletButton(),
                 const SizedBox(height: 24),
 
                 // Features Section

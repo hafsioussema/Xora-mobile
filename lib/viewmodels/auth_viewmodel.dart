@@ -164,6 +164,36 @@ class AuthViewModel extends ChangeNotifier {
   /// Obtenir l'adresse du wallet connecté
   String? get connectedWalletAddress => _repository.connectedWalletAddress;
 
+  // ========== WALLET LINKING (FLOW A) ==========
+
+  /// Lier un wallet au compte utilisateur déjà connecté
+  Future<void> linkWalletToAccount(BuildContext context) async {
+    _setLoading(true);
+    try {
+      _user = await _repository.linkWalletToAccount(context);
+      _clearError();
+    } catch (e) {
+      _setError('Erreur lors de la liaison du wallet: ${e.toString()}');
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Délier le wallet du compte
+  Future<void> unlinkWallet() async {
+    _setLoading(true);
+    try {
+      await _repository.unlinkWallet();
+      // Rafraîchir les données utilisateur
+      _user = await _repository.getCurrentUser();
+      _clearError();
+    } catch (e) {
+      _setError('Erreur lors de la déconnexion du wallet: ${e.toString()}');
+    } finally {
+      _setLoading(false);
+    }
+  }
+
   // ========== HELPERS ==========
 
   void _setLoading(bool value) {

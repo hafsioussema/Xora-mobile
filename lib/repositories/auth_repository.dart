@@ -134,4 +134,38 @@ class AuthRepository {
 
   /// Obtenir l'adresse du wallet connecté
   String? get connectedWalletAddress => _web3Service.connectedAddress;
+
+  // ========== WALLET LINKING (FLOW A) ==========
+
+  /// Lier un wallet au compte utilisateur déjà connecté
+  Future<UserModel> linkWalletToAccount(BuildContext context) async {
+    final result = await _web3Service.linkWalletToAccount(context);
+    
+    // Récupérer les données utilisateur mises à jour
+    final user = UserModel.fromJson(result['user']);
+    await _storageService.saveUserData(jsonEncode(user.toJson()));
+    return user;
+  }
+
+  /// Délier le wallet du compte
+  Future<void> unlinkWallet() async {
+    await _web3Service.unlinkWallet();
+    
+    // Mettre à jour les données utilisateur locales
+    final userData = await _storageService.getUserData();
+    if (userData != null) {
+      final user = UserModel.fromJson(jsonDecode(userData));
+      // Créer un nouveau UserModel sans wallet
+      final updatedUser = UserModel(
+        id: user.id,
+        email: user.email,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role,
+        bio: user.bio,
+        walletAddress: null,
+      );
+      await _storageService.saveUserData(jsonEncode(updatedUser.toJson()));
+    }
+  }
 }

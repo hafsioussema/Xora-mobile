@@ -26,9 +26,11 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
 
   Future<void> _handleWalletLogin() async {
     if (_isConnecting) return;
+    if (!mounted) return;
 
     // Web3 n'est pas supporté sur le web
     if (kIsWeb) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -40,18 +42,24 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
       return;
     }
 
+    // Capture references BEFORE triggering any state changes
+    final navigator = Navigator.of(context);
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    final authViewModel = context.read<AuthViewModel>();
+    // Use the root navigator context which stays alive
+    final rootContext = navigator.context;
+
     setState(() => _isConnecting = true);
 
     try {
-      final authViewModel = context.read<AuthViewModel>();
-      await authViewModel.loginWithWallet(context);
+      await authViewModel.loginWithWallet(rootContext);
 
       if (authViewModel.isAuthenticated) {
-        setState(() => _isConnecting = false);
+        if (mounted) setState(() => _isConnecting = false);
         widget.onSuccess?.call();
-      } else if (authViewModel.error != null && mounted) {
-        setState(() => _isConnecting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
+      } else if (authViewModel.error != null) {
+        if (mounted) setState(() => _isConnecting = false);
+        scaffoldMessenger.showSnackBar(
           SnackBar(
             content: Text(authViewModel.error!),
             backgroundColor: AppTheme.errorColor,
@@ -60,16 +68,32 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
         widget.onError?.call();
       }
     } catch (e) {
-      setState(() => _isConnecting = false);
+      if (mounted) setState(() => _isConnecting = false);
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erreur de connexion: ${e.toString()}'),
-            backgroundColor: AppTheme.errorColor,
-          ),
-        );
+      // Don't show error if authentication was cancelled due to screen being closed
+      if (e.toString().contains('Authentication cancelled')) {
+        return;
       }
+
+      // Extract meaningful error message
+      String errorMessage = 'Erreur de connexion: ';
+      if (e.toString().contains('AppKit') || e.toString().contains('WalletConnect')) {
+        errorMessage += 'Impossible d\'ouvrir WalletConnect. Vérifiez votre connexion internet.';
+      } else if (e.toString().contains('timeout')) {
+        errorMessage += 'Délai d\'attente dépassé. Réessayez.';
+      } else if (e.toString().contains('null')) {
+        errorMessage += 'Service non initialisé. Redémarrez l\'application.';
+      } else {
+        errorMessage += e.toString().replaceAll('Exception: ', '');
+      }
+
+      scaffoldMessenger.showSnackBar(
+        SnackBar(
+          content: Text(errorMessage),
+          backgroundColor: AppTheme.errorColor,
+          duration: const Duration(seconds: 5),
+        ),
+      );
       widget.onError?.call();
     }
   }

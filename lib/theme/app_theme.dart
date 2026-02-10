@@ -18,6 +18,7 @@ class AppTheme {
   static const Color borderColor = Color(0xFF2D2D3F);
   
   static const Color errorColor = Color(0xFFCF6679);
+  static const Color successColor = Color(0xFF10B981); // Green-500
 
   // Gradients
   static const LinearGradient primaryGradient = LinearGradient(

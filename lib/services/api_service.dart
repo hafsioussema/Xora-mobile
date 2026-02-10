@@ -15,9 +15,13 @@ class ApiService {
   late Logger _logger;
   late LocalStorageService _storageService;
 
+  // Android Emulator: use 10.0.2.2 (emulator's host loopback)
+  // Physical Device: use your computer's local IP (172.16.8.149)
   final String baseUrl = kIsWeb
-      ? 'http://localhost:3001/api' // <-- must match the browser's URL
-      : 'http://192.168.1.5:3001/api';
+      ? 'http://localhost:3001/api'
+      // : 'http://10.0.2.2:3001/api'; // For Android Emulator
+      : 'http://172.16.8.149:3001/api'; // ✅ For Physical Phone on WiFi
+  
   factory ApiService() {
     return _instance;
   }
@@ -28,6 +32,7 @@ class ApiService {
   }
 
   void _setupDio() {
+    _logger.i('🌐 API Base URL: $baseUrl');
     _dio = Dio(BaseOptions(
       baseUrl: baseUrl,
       connectTimeout: const Duration(seconds: 30),
@@ -179,6 +184,47 @@ class ApiService {
       return AuthResponse.fromJson(response.data);
     } on DioException catch (e) {
       _logger.e('Verify Web3 signature error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  // ========== WALLET LINKING (FLOW A) ==========
+
+  /// Obtenir un nonce pour lier un wallet au compte connecté
+  Future<Web3NonceResponse> getWalletLinkNonce(String walletAddress) async {
+    try {
+      final response = await _dio.get(
+        '/auth/wallet/nonce',
+        queryParameters: {'walletAddress': walletAddress},
+      );
+      return Web3NonceResponse.fromJson(response.data);
+    } on DioException catch (e) {
+      _logger.e('Get wallet link nonce error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Vérifier une signature Web3 et lier le wallet au compte connecté
+  Future<Map<String, dynamic>> verifyWalletLink(Web3VerifyRequest request) async {
+    try {
+      final response = await _dio.post(
+        '/auth/wallet/verify',
+        data: request.toJson(),
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Verify wallet link error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Délier le wallet du compte connecté
+  Future<Map<String, dynamic>> unlinkWallet() async {
+    try {
+      final response = await _dio.post('/auth/wallet/disconnect');
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Unlink wallet error: ${e.message}');
       throw _handleError(e);
     }
   }
