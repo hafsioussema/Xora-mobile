@@ -5,6 +5,7 @@ import '../../viewmodels/auth_viewmodel.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animated_background.dart';
 import '../../widgets/holographic_core.dart';
+import '../../widgets/wallet_login_button.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback onNavigateToRegister;
@@ -40,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
-      
+
       if (authViewModel.isAuthenticated) {
         widget.onLoginSuccess();
       } else if (authViewModel.error != null && mounted) {
@@ -128,10 +129,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(32),
                           decoration: BoxDecoration(
-                            color: AppTheme.cardSurface.withOpacity(0.6), // Semi-transparent
+                            color: AppTheme.cardSurface
+                                .withOpacity(0.6), // Semi-transparent
                             borderRadius: BorderRadius.circular(24),
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.1), // Subtle frost border
+                              color: Colors.white
+                                  .withOpacity(0.1), // Subtle frost border
                               width: 1,
                             ),
                           ),
@@ -173,13 +176,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                   controller: _emailController,
                                   style: const TextStyle(color: Colors.white),
                                   decoration: const InputDecoration(
-                                    prefixIcon: Icon(Icons.alternate_email, size: 20),
+                                    prefixIcon:
+                                        Icon(Icons.alternate_email, size: 20),
                                     hintText: "user@promptchain.com",
                                   ),
-                                  validator: (value) =>
-                                      (value == null || value.isEmpty || !value.contains('@'))
-                                          ? 'Valid email required'
-                                          : null,
+                                  validator: (value) => (value == null ||
+                                          value.isEmpty ||
+                                          !value.contains('@'))
+                                      ? 'Valid email required'
+                                      : null,
                                 ),
                                 const SizedBox(height: 24),
 
@@ -199,7 +204,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                   obscureText: _obscurePassword,
                                   style: const TextStyle(color: Colors.white),
                                   decoration: InputDecoration(
-                                    prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                                    prefixIcon: const Icon(Icons.lock_outline,
+                                        size: 20),
                                     hintText: "••••••••••••",
                                     suffixIcon: IconButton(
                                       icon: Icon(
@@ -209,13 +215,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                         size: 20,
                                       ),
                                       onPressed: () {
-                                        setState(() => _obscurePassword = !_obscurePassword);
+                                        setState(() => _obscurePassword =
+                                            !_obscurePassword);
                                       },
                                     ),
                                   ),
-                                  validator: (value) => (value == null || value.length < 6)
-                                      ? 'Min 6 chars'
-                                      : null,
+                                  validator: (value) =>
+                                      (value == null || value.length < 6)
+                                          ? 'Min 6 chars'
+                                          : null,
                                 ),
                                 const SizedBox(height: 32),
 
@@ -229,43 +237,54 @@ class _LoginScreenState extends State<LoginScreen> {
                                         gradient: AppTheme.primaryGradient,
                                         boxShadow: [
                                           BoxShadow(
-                                            color: AppTheme.primaryColor.withOpacity(0.4),
+                                            color: AppTheme.primaryColor
+                                                .withOpacity(0.4),
                                             blurRadius: 15,
                                             offset: const Offset(0, 5),
                                           ),
                                         ],
                                       ),
                                       child: ElevatedButton(
-                                        onPressed: authViewModel.isLoading ? null : _submit,
+                                        onPressed: authViewModel.isLoading
+                                            ? null
+                                            : _submit,
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: Colors.transparent,
                                           shadowColor: Colors.transparent,
                                           shape: RoundedRectangleBorder(
-                                            borderRadius: BorderRadius.circular(16),
+                                            borderRadius:
+                                                BorderRadius.circular(16),
                                           ),
                                         ),
                                         child: authViewModel.isLoading
                                             ? const SizedBox(
                                                 height: 24,
                                                 width: 24,
-                                                child: CircularProgressIndicator(
+                                                child:
+                                                    CircularProgressIndicator(
                                                   color: Colors.white,
                                                   strokeWidth: 2,
                                                 ),
                                               )
                                             : const Row(
-                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
                                                 children: [
                                                   Text(
                                                     "Login to Dashboard",
                                                     style: TextStyle(
                                                       color: Colors.white,
-                                                      fontWeight: FontWeight.bold,
+                                                      fontWeight:
+                                                          FontWeight.bold,
                                                       fontSize: 16,
                                                     ),
                                                   ),
                                                   SizedBox(width: 8),
-                                                  Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 20),
+                                                  Icon(
+                                                      Icons
+                                                          .arrow_forward_rounded,
+                                                      color: Colors.white,
+                                                      size: 20),
                                                 ],
                                               ),
                                       ),
@@ -274,12 +293,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
 
                                 const SizedBox(height: 24),
-                                
+
                                 Row(
                                   children: [
-                                    Expanded(child: Divider(color: AppTheme.borderColor)),
+                                    Expanded(
+                                        child: Divider(
+                                            color: AppTheme.borderColor)),
                                     Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 16),
                                       child: Text(
                                         "OR",
                                         style: TextStyle(
@@ -289,32 +311,17 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ),
                                       ),
                                     ),
-                                    Expanded(child: Divider(color: AppTheme.borderColor)),
+                                    Expanded(
+                                        child: Divider(
+                                            color: AppTheme.borderColor)),
                                   ],
                                 ),
 
                                 const SizedBox(height: 24),
 
-                                // Connect Wallet Button
-                                OutlinedButton(
-                                  onPressed: () {},
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: Colors.white,
-                                    side: const BorderSide(color: AppTheme.borderColor),
-                                    padding: const EdgeInsets.symmetric(vertical: 16),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(16),
-                                    ),
-                                    backgroundColor: AppTheme.inputFill.withOpacity(0.5),
-                                  ),
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.account_balance_wallet_outlined, size: 20),
-                                      SizedBox(width: 8),
-                                      Text("Connect Wallet"),
-                                    ],
-                                  ),
+                                // Connect Wallet Button (Web3)
+                                WalletLoginButton(
+                                  onSuccess: widget.onLoginSuccess,
                                 ),
                               ],
                             ),
@@ -357,20 +364,19 @@ class _LoginScreenState extends State<LoginScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                         Container(
-                           width: 8,
-                           height: 8,
-                           decoration: const BoxDecoration(
-                             color: AppTheme.primaryColor,
-                             shape: BoxShape.circle,
-                             boxShadow: [
-                               BoxShadow(
-                                 color: AppTheme.primaryColor,
-                                 blurRadius: 5,
-                               ),
-                             ]
-                           ),
-                         ),
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                              color: AppTheme.primaryColor,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppTheme.primaryColor,
+                                  blurRadius: 5,
+                                ),
+                              ]),
+                        ),
                         const SizedBox(width: 8),
                         Text(
                           "V1.0.5 PROTOCOL ACTIVE",

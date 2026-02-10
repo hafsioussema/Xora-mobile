@@ -47,7 +47,7 @@ class _AnimatedInputFieldState extends State<AnimatedInputField>
   void initState() {
     super.initState();
     _focusNode = FocusNode();
-    
+
     _controller = AnimationController(
       duration: const Duration(milliseconds: 300),
       vsync: this,
@@ -120,7 +120,7 @@ class _AnimatedInputFieldState extends State<AnimatedInputField>
               filled: true,
               fillColor: _focusNode.hasFocus
                   ? AppTheme.primaryColor.withOpacity(0.05)
-                  : AppTheme.surfaceColor,
+                  : AppTheme.inputFill,
               labelText: widget.label,
               hintText: widget.hint,
               hintStyle: const TextStyle(color: AppTheme.textTertiary),
@@ -281,7 +281,8 @@ class _AnimatedActionButtonState extends State<AnimatedActionButton>
                         colors: widget.isEnabled
                             ? [
                                 widget.backgroundColor ?? AppTheme.primaryColor,
-                                (widget.backgroundColor ?? AppTheme.primaryColor)
+                                (widget.backgroundColor ??
+                                        AppTheme.primaryColor)
                                     .withOpacity(0.8),
                               ]
                             : [
