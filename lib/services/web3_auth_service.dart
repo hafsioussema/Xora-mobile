@@ -1,22 +1,27 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
-import 'package:web3modal_flutter/web3modal_flutter.dart';
+import 'package:reown_appkit/reown_appkit.dart';
+import 'package:web3dart/web3dart.dart';
 import '../models/web3_models.dart';
 import '../models/auth_response_model.dart' as auth_model;
 import 'api_service.dart';
 
 /// Service d'authentification Web3
-/// Gère la connexion aux wallets et le flux SIWE (Sign-In with Ethereum)
+/// Uses reown_appkit (official successor of discontinued web3modal_flutter)
 class Web3AuthService {
   static final Web3AuthService _instance = Web3AuthService._internal();
 
-  W3MService? _w3mService;
+  ReownAppKitModal? _appKitModal;
   final ApiService _apiService = ApiService();
   final Logger _logger = Logger();
 
   bool _isInitialized = false;
   String? _connectedAddress;
+
+  // Completer for waiting on wallet connection events
+  Completer<bool>? _connectionCompleter;
 
   factory Web3AuthService() {
     return _instance;
@@ -24,19 +29,23 @@ class Web3AuthService {
 
   Web3AuthService._internal();
 
-  /// Initialiser le service Web3Modal
-  Future<void> init() async {
-    if (_isInitialized) return;
+  /// Initialize ReownAppKitModal
+  Future<void> init(BuildContext context) async {
+    if (_isInitialized && _appKitModal != null) {
+      _logger.i('ReownAppKitModal already initialized');
+      return;
+    }
 
-    // Web3Modal n'est pas supporté sur le web pour Flutter
     if (kIsWeb) {
-      _logger.w('Web3Modal is not fully supported on Flutter Web');
+      _logger.w('ReownAppKitModal is not fully supported on Flutter Web');
       _isInitialized = true;
       return;
     }
 
     try {
-      _w3mService = W3MService(
+      _logger.i('Initializing ReownAppKitModal...');
+      _appKitModal = ReownAppKitModal(
+        context: context,
         projectId: '748c69be564404cb925205b7ec8ad85c',
         metadata: const PairingMetadata(
           name: 'PromptChain',
@@ -50,89 +59,167 @@ class Web3AuthService {
         ),
       );
 
-      await _w3mService!.init();
-      _isInitialized = true;
-      _logger.i('Web3Modal initialized successfully');
+      // Subscribe to events BEFORE init
+      _appKitModal!.onModalConnect.subscribe(_onModalConnect);
+      _appKitModal!.onModalDisconnect.subscribe(_onModalDisconnect);
+      _appKitModal!.onModalError.subscribe(_onModalError);
+      _logger.i('Event listeners registered');
 
-      // Écouter les changements de connexion
-      _w3mService!.addListener(_onConnectionChanged);
-    } catch (e) {
-      _logger.e('Error initializing Web3Modal: $e');
-      _isInitialized = true; // Marquer comme initialisé même en cas d'erreur
+      _logger.i('Calling ReownAppKitModal.init()...');
+      await _appKitModal!.init();
+      _isInitialized = true;
+      _logger.i('ReownAppKitModal initialized successfully');
+
+      // Check if already connected from a previous session
+      if (_appKitModal!.isConnected && _appKitModal!.session != null) {
+        _connectedAddress = _appKitModal!.session!.getAddress('eip155');
+        _logger.i('Restored previous session: $_connectedAddress');
+      }
+    } catch (e, stackTrace) {
+      _logger.e('Error initializing ReownAppKitModal: $e');
+      _logger.e('Error type: ${e.runtimeType}');
+      _logger.e('Stack trace: $stackTrace');
+      _isInitialized = false;
       rethrow;
     }
   }
 
-  /// Callback lors du changement de connexion
-  void _onConnectionChanged() {
-    if (_w3mService?.isConnected ?? false) {
-      _connectedAddress = _w3mService?.session?.address;
-      _logger.i('Wallet connected: $_connectedAddress');
-    } else {
-      _connectedAddress = null;
-      _logger.i('Wallet disconnected');
+  /// Event callback when wallet connects via modal
+  void _onModalConnect(ModalConnect event) {
+    _connectedAddress = event.session.getAddress('eip155');
+    _logger.i('Wallet connected via modal: $_connectedAddress');
+    if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
+      _connectionCompleter!.complete(true);
     }
   }
 
-  /// Ouvrir le modal de connexion au wallet
-  Future<void> openModal(BuildContext context) async {
-    // Web3 n'est pas supporté sur le web
-    if (kIsWeb) {
-      throw Exception(
-          'Web3 wallet connection is not supported on Flutter Web. Please use a mobile app or desktop application.');
+  /// Event callback when wallet disconnects
+  void _onModalDisconnect(ModalDisconnect event) {
+    _logger.i('Wallet disconnected: ${event.topic}');
+    _connectedAddress = null;
+    if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
+      _connectionCompleter!.complete(false);
     }
-
-    if (!_isInitialized) {
-      await init();
-    }
-    await _w3mService!.openModal(context);
   }
 
-  /// Obtenir l'adresse du wallet connecté
+  /// Event callback on modal error
+  void _onModalError(ModalError event) {
+    _logger.e('Modal error: ${event.message}');
+    if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
+      _connectionCompleter!.complete(false);
+    }
+  }
+
+  /// Helper method to ensure address is in valid EIP-55 checksummed format
+  String _checksumAddress(String address) {
+    try {
+      // Trim and normalize input
+      String cleanAddress = address.trim();
+      if (cleanAddress.toLowerCase().startsWith('0x')) {
+        cleanAddress = cleanAddress.substring(2);
+      }
+      
+      // Ensure address is 40 hex characters
+      if (cleanAddress.length != 40) {
+        _logger.w('Invalid address length: ${cleanAddress.length}, expected 40');
+        throw Exception('Address must be 40 hex characters');
+      }
+      
+      // Use web3dart's EthereumAddress which handles EIP-55 checksum internally
+      // The hex property returns the checksummed address
+      final ethereumAddress = EthereumAddress.fromHex('0x$cleanAddress');
+      
+      // Get the checksummed representation
+      // In web3dart v3, we can use the toString() method to get checksummed address
+      final checksummedHex = ethereumAddress.toString();
+      final result = '0x$checksummedHex';
+      _logger.i('Checksummed address: $result');
+      return result;
+    } catch (e) {
+      _logger.w('Failed to process address $address: $e');
+      // Return original with 0x prefix if processing fails
+      return address.startsWith('0x') || address.startsWith('0X') 
+        ? address.toLowerCase()
+        : '0x${address.toLowerCase()}';
+    }
+  }
+
+  /// Open wallet connection modal
+  Future<void> openModal() async {
+    try {
+      if (kIsWeb) {
+        throw Exception('Web3 wallet connection is not supported on Flutter Web.');
+      }
+      if (!_isInitialized || _appKitModal == null) {
+        throw Exception('ReownAppKitModal not initialized. Call init() first.');
+      }
+
+      _logger.i('Opening ReownAppKitModal...');
+      _logger.i('  - isConnected: ${_appKitModal!.isConnected}');
+      _logger.i('  - session: ${_appKitModal!.session}');
+
+      await _appKitModal!.openModalView();
+      _logger.i('openModalView() returned');
+    } catch (e, stackTrace) {
+      _logger.e('Error in openModal: $e');
+      _logger.e('Stack trace: $stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Get the connected wallet address
   String? get connectedAddress {
-    if (!_isInitialized || _w3mService == null) return _connectedAddress;
-    return _connectedAddress ?? _w3mService?.session?.address;
+    if (!_isInitialized || _appKitModal == null) return _connectedAddress;
+    if (_appKitModal!.isConnected && _appKitModal!.session != null) {
+      return _appKitModal!.session!.getAddress('eip155') ?? _connectedAddress;
+    }
+    return _connectedAddress;
   }
 
-  /// Vérifier si un wallet est connecté
+  /// Check if a wallet is connected
   bool get isConnected {
-    if (!_isInitialized || _w3mService == null) return false;
-    return _w3mService?.isConnected ?? false;
+    if (!_isInitialized || _appKitModal == null) return false;
+    return _appKitModal?.isConnected ?? false;
   }
 
-  /// Flux complet d'authentification Web3 (SIWE)
-  /// 1. Connecter le wallet (si pas déjà connecté)
-  /// 2. Créer et signer un message SIWE
-  /// 3. Envoyer la signature au backend pour vérification
-  /// 4. Retourner les tokens JWT
+  /// Full Web3 authentication flow (SIWE)
   Future<auth_model.AuthResponse> authenticateWithWallet(
       BuildContext context) async {
     try {
-      // Web3 n'est pas supporté sur le web
       if (kIsWeb) {
-        throw Exception(
-            'Web3 authentication is not available on Flutter Web. Please use a native mobile or desktop app.');
+        throw Exception('Web3 authentication is not available on Flutter Web.');
       }
 
-      // Initialisation si pas déjà fait
+      // Initialize if not done yet
       if (!_isInitialized) {
-        await init();
+        await init(context);
       }
 
-      // 1. Vérifier/Connecter le wallet
+      // 1. Connect wallet if not connected
       if (!isConnected) {
-        await openModal(context);
+        _logger.i('Opening modal for wallet connection...');
+        _connectionCompleter = Completer<bool>();
 
-        // Attendre que la connexion soit établie
-        int attempts = 0;
-        while (!isConnected && attempts < 30) {
-          await Future.delayed(const Duration(milliseconds: 500));
-          attempts++;
-        }
+        // Open modal (fire-and-forget, the event callback completes the future)
+        openModal().catchError((e) {
+          _logger.e('Modal error (async): $e');
+          if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
+            _connectionCompleter!.complete(false);
+          }
+        });
 
-        if (!isConnected) {
-          throw Exception('Wallet connection timeout');
+        _logger.i('Waiting for wallet connection event...');
+        final connected = await _connectionCompleter!.future
+            .timeout(const Duration(seconds: 120), onTimeout: () {
+          _logger.e('Wallet connection timeout after 120 seconds');
+          return false;
+        });
+        _connectionCompleter = null;
+
+        if (!connected) {
+          throw Exception('Wallet connection failed or was cancelled');
         }
+        _logger.i('Wallet connected successfully!');
       }
 
       final address = connectedAddress;
@@ -140,25 +227,27 @@ class Web3AuthService {
         throw Exception('No wallet address found');
       }
 
-      _logger.i('Authenticating with wallet: $address');
+      // Convert address to EIP-55 checksummed format
+      final checksummedAddress = _checksumAddress(address);
+      _logger.i('Authenticating with wallet: $checksummedAddress');
 
-      // 2. Obtenir un nonce du backend
-      final nonceResponse = await _apiService.getWeb3Nonce(address);
+      // 2. Get nonce from backend
+      final nonceResponse = await _apiService.getWeb3Nonce(checksummedAddress);
       _logger.i('Received nonce: ${nonceResponse.nonce}');
 
-      // 3. Créer le message SIWE
+      // 3. Create SIWE message
       final siweMessage = SiweMessage.create(
-        address: address,
+        address: checksummedAddress,
         nonce: nonceResponse.nonce,
       );
       final message = siweMessage.toMessage();
-      _logger.i('SIWE message created:\n$message');
+      _logger.i('SIWE message created');
 
-      // 4. Signer le message avec le wallet
-      final signature = await _signMessage(message);
+      // 4. Sign message with wallet
+      final signature = await _signMessage(message, checksummedAddress);
       _logger.i('Message signed: ${signature.substring(0, 20)}...');
 
-      // 5. Vérifier la signature sur le backend
+      // 5. Verify signature on backend
       final verifyRequest = Web3VerifyRequest(
         message: message,
         signature: signature,
@@ -168,25 +257,30 @@ class Web3AuthService {
       _logger.i('Authentication successful!');
 
       return authResponse;
-    } catch (e) {
+    } catch (e, stackTrace) {
       _logger.e('Web3 authentication error: $e');
+      _logger.e('Error type: ${e.runtimeType}');
+      _logger.e('Stack trace: $stackTrace');
       rethrow;
     }
   }
 
-  /// Signer un message avec le wallet connecté
-  Future<String> _signMessage(String message) async {
+  /// Sign a message with the connected wallet
+  Future<String> _signMessage(String message, String checksummedAddress) async {
     try {
-      if (_w3mService == null || _w3mService?.session == null) {
+      if (_appKitModal == null || _appKitModal!.session == null) {
         throw Exception('Wallet not connected');
       }
 
-      final signature = await _w3mService!.request(
-        topic: _w3mService!.session!.topic,
-        chainId: 'eip155:1', // Ethereum Mainnet
+      final chainId = _appKitModal!.selectedChain?.chainId ?? 'eip155:1';
+      _logger.i('Signing message on chain: $chainId');
+
+      final signature = await _appKitModal!.request(
+        topic: _appKitModal!.session!.topic,
+        chainId: chainId,
         request: SessionRequestParams(
           method: 'personal_sign',
-          params: [message, connectedAddress],
+          params: [message, checksummedAddress],
         ),
       );
 
@@ -197,22 +291,128 @@ class Web3AuthService {
     }
   }
 
-  /// Déconnecter le wallet
+  /// Disconnect the wallet
   Future<void> disconnect() async {
-    if (_isInitialized && _w3mService != null && isConnected) {
-      await _w3mService!.disconnect();
+    if (_isInitialized && _appKitModal != null && isConnected) {
+      await _appKitModal!.disconnect();
       _connectedAddress = null;
       _logger.i('Wallet disconnected');
     }
   }
 
-  /// Obtenir le service W3M
-  W3MService? get w3mService => _w3mService;
+  // ========== WALLET LINKING (FLOW A) ==========
+
+  /// Link a wallet to an existing user account (already authenticated)
+  Future<Map<String, dynamic>> linkWalletToAccount(BuildContext context) async {
+    try {
+      if (kIsWeb) {
+        throw Exception(
+            'Web3 wallet connection is not available on Flutter Web. Please use a native mobile or desktop app.');
+      }
+
+      // Initialize if not done yet
+      if (!_isInitialized) {
+        await init(context);
+      }
+
+      // 1. Connect wallet if not already connected
+      if (!isConnected) {
+        _logger.i('Opening AppKit modal for wallet linking...');
+
+        // Create a Completer for the connection result
+        _connectionCompleter = Completer<bool>();
+
+        // Fire-and-forget modal open
+        openModal().then((_) {
+          _logger.i('AppKit modal opened for wallet linking');
+        }).catchError((e) {
+          _logger.e('Modal error (link, async): $e');
+          if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
+            _connectionCompleter!.complete(false);
+          }
+        });
+
+        // Wait for event-based connection (120s timeout)
+        final connected = await _connectionCompleter!.future
+            .timeout(const Duration(seconds: 120), onTimeout: () {
+          _logger.e('Wallet link connection timeout after 120s');
+          return false;
+        });
+
+        _connectionCompleter = null;
+
+        if (!connected || !isConnected) {
+          throw Exception('Wallet connection timeout or cancelled');
+        }
+      }
+
+      final address = connectedAddress;
+      if (address == null) {
+        throw Exception('No wallet address found');
+      }
+
+      // Convert address to EIP-55 checksummed format
+      final checksummedAddress = _checksumAddress(address);
+      _logger.i('Linking wallet: $checksummedAddress');
+
+      // 2. Get nonce from backend (authenticated endpoint)
+      final nonceResponse = await _apiService.getWalletLinkNonce(checksummedAddress);
+      _logger.i('Received link nonce: ${nonceResponse.nonce}');
+
+      // 3. Create SIWE message for linking
+      final siweMessage = SiweMessage.create(
+        address: checksummedAddress,
+        nonce: nonceResponse.nonce,
+      );
+      final message = siweMessage.toMessage();
+      _logger.i('SIWE link message created');
+
+      // 4. Sign message with wallet
+      final signature = await _signMessage(message, checksummedAddress);
+      _logger.i('Message signed: ${signature.substring(0, 20)}...');
+
+      // 5. Send signature to backend for linking
+      final verifyRequest = Web3VerifyRequest(
+        message: message,
+        signature: signature,
+      );
+
+      final result = await _apiService.verifyWalletLink(verifyRequest);
+      _logger.i('Wallet linked successfully!');
+
+      return result;
+    } catch (e) {
+      _logger.e('Wallet linking error: $e');
+      rethrow;
+    }
+  }
+
+  /// Unlink wallet from user account
+  Future<Map<String, dynamic>> unlinkWallet() async {
+    try {
+      final result = await _apiService.unlinkWallet();
+      _logger.i('Wallet unlinked successfully');
+
+      // Also disconnect the WalletConnect session
+      await disconnect();
+
+      return result;
+    } catch (e) {
+      _logger.e('Wallet unlinking error: $e');
+      rethrow;
+    }
+  }
+
+  /// Get the AppKit modal instance
+  ReownAppKitModal? get appKitModal => _appKitModal;
 
   /// Cleanup
   void dispose() {
-    if (_isInitialized && _w3mService != null) {
-      _w3mService?.removeListener(_onConnectionChanged);
+    if (_isInitialized && _appKitModal != null) {
+      _appKitModal!.onModalConnect.unsubscribe(_onModalConnect);
+      _appKitModal!.onModalDisconnect.unsubscribe(_onModalDisconnect);
+      _appKitModal!.onModalError.unsubscribe(_onModalError);
+      _appKitModal!.dispose();
     }
   }
 }

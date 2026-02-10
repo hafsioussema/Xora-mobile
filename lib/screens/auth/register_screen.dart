@@ -28,7 +28,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _bioController = TextEditingController();
-  final _walletController = TextEditingController();
   
   bool _obscurePassword = true;
 
@@ -39,7 +38,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     _bioController.dispose();
-    _walletController.dispose();
     super.dispose();
   }
 
@@ -52,7 +50,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
         email: _emailController.text.trim(),
         password: _passwordController.text,
         bio: _bioController.text.trim().isNotEmpty ? _bioController.text.trim() : null,
-        walletAddress: _walletController.text.trim().isNotEmpty ? _walletController.text.trim() : null,
       );
       
       if (authViewModel.isAuthenticated) {
@@ -234,19 +231,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   ),
                                   validator: (v) => (v != null && v.length >= 6) ? null : 'Min 6 chars',
                                 ),
-                                const SizedBox(height: 16),
-
-                                // Wallet
-                                _buildLabel("WALLET ADDRESS (OPTIONAL)"),
-                                TextFormField(
-                                  controller: _walletController,
-                                  style: const TextStyle(color: Colors.white),
-                                  decoration: const InputDecoration(
-                                    prefixIcon: Icon(Icons.account_balance_wallet_outlined, size: 20),
-                                    hintText: "0x...",
-                                  ),
-                                ),
-
                                 const SizedBox(height: 32),
 
                                 // Register Button
