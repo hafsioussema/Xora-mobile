@@ -12,12 +12,15 @@ class AuthViewModel extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   bool _isAuthenticated = false;
+  bool _isWalletLoading = false;
 
   // Getters
   UserModel? get user => _user;
   bool get isLoading => _isLoading;
+  bool get isWalletLoading => _isWalletLoading;
   String? get error => _error;
   bool get isAuthenticated => _isAuthenticated;
+
 
   /// Initialiser le ViewModel
   Future<void> init() async {

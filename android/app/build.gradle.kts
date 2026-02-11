@@ -8,7 +8,10 @@ plugins {
 android {
     namespace = "com.example.promptchain_mobile"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    ndkVersion = "27.0.12077973"
+    ndkPath = "/Users/macbook/Library/Android/sdk/ndk/27.0.12077973"
+
+
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

@@ -136,10 +136,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             // Submit Button
                             Consumer<AuthViewModel>(
                               builder: (context, authVM, _) {
+                                final isAnyLoading = authVM.isLoading || authVM.isWalletLoading;
                                 return NeonButton(
                                   text: 'Login to Dashboard',
-                                  isLoading: authVM.isLoading,
-                                  onPressed: _submit,
+                                  isLoading: authVM.isLoading, // Only spin for email login
+                                  onPressed: isAnyLoading ? null : _submit,
                                   icon: Icons.arrow_forward,
                                 );
                               },

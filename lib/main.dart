@@ -8,6 +8,7 @@ import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
 import 'theme/app_theme.dart';
+import 'features/contract/presentation/generate_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -52,9 +53,8 @@ class MyApp extends StatelessWidget {
 
           if (authViewModel.isAuthenticated) {
             return DashboardScreen(
-              onLogout: () {
-                authViewModel.logout();
-                Navigator.popUntil(context, (route) => route.isFirst);
+              onLogout: () async {
+                await authViewModel.logout();
               },
             );
           }
@@ -65,6 +65,7 @@ class MyApp extends StatelessWidget {
       routes: {
         '/login': (context) => const LoginScreen(),
         '/register': (context) => const RegisterScreen(),
+        '/smart-contract': (context) => const GenerateScreen(),
       },
     );
   }

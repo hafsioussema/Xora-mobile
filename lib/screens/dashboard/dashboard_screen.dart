@@ -403,7 +403,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              authVM.logout();
               widget.onLogout();
             },
             child: Text('Logout', style: GoogleFonts.inter(color: AppTheme.neonMagenta, fontWeight: FontWeight.bold)),
@@ -426,55 +425,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
       itemCount: actions.length,
       itemBuilder: (context, index) {
         final action = actions[index];
-        return GlassCard(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Icon(action['icon'] as IconData, color: action['color'] as Color, size: 24),
-                  _buildStatusBadge(action['status'] as String),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                action['title'] as String,
-                style: GoogleFonts.inter(
-                  color: AppTheme.textPrimary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
+        return GestureDetector(
+          onTap: () {
+            if (action['title'] == 'Smart Generator') {
+              Navigator.pushNamed(context, '/smart-contract');
+            }
+          },
+          child: GlassCard(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Icon(action['icon'] as IconData, color: action['color'] as Color, size: 24),
+                    _buildStatusBadge(action['status'] as String),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              Expanded(
-                child: Text(
-                  action['desc'] as String,
+                const SizedBox(height: 12),
+                Text(
+                  action['title'] as String,
                   style: GoogleFonts.inter(
-                    color: AppTheme.textSecondary,
-                    fontSize: 10,
+                    color: AppTheme.textPrimary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
                   ),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Text(
-                    action['status'] == 'soon' ? 'COMING SOON' : 'LAUNCH',
-                    style: GoogleFonts.jetBrainsMono(
-                      color: action['color'] as Color,
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
+                const SizedBox(height: 4),
+                Expanded(
+                  child: Text(
+                    action['desc'] as String,
+                    style: GoogleFonts.inter(
+                      color: AppTheme.textSecondary,
+                      fontSize: 10,
                     ),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  const Spacer(),
-                  Icon(Icons.arrow_forward, color: action['color'] as Color, size: 12),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Text(
+                      action['status'] == 'soon' ? 'COMING SOON' : 'LAUNCH',
+                      style: GoogleFonts.jetBrainsMono(
+                        color: action['color'] as Color,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Spacer(),
+                    Icon(Icons.arrow_forward, color: action['color'] as Color, size: 12),
+                  ],
+                ),
+              ],
+            ),
           ),
         );
       },
