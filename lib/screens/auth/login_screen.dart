@@ -1,11 +1,11 @@
-/// Écran de connexion - Ultra Modern Design
-
+import 'dart:ui'; // For ImageFilter
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/animated_widgets.dart';
-import '../../widgets/robot_background.dart';
+import '../../widgets/animated_background.dart';
+import '../../widgets/holographic_core.dart';
+import '../../widgets/wallet_login_button.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback onNavigateToRegister;
@@ -21,301 +21,376 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen>
-    with TickerProviderStateMixin {
-  late TextEditingController _emailController;
-  late TextEditingController _passwordController;
-  bool _passwordVisible = false;
-  late AnimationController _fadeController;
-  late AnimationController _slideController;
-  late Animation<double> _fadeAnimation;
-  late Animation<Offset> _slideAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _emailController = TextEditingController();
-    _passwordController = TextEditingController();
-    
-    _fadeController = AnimationController(
-      duration: const Duration(milliseconds: 800),
-      vsync: this,
-    );
-    
-    _slideController = AnimationController(
-      duration: const Duration(milliseconds: 600),
-      vsync: this,
-    );
-
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _fadeController, curve: Curves.easeOut),
-    );
-
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 0.3),
-      end: Offset.zero,
-    ).animate(
-      CurvedAnimation(parent: _slideController, curve: Curves.easeOutCubic),
-    );
-
-    _fadeController.forward();
-    _slideController.forward();
-  }
+class _LoginScreenState extends State<LoginScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _fadeController.dispose();
-    _slideController.dispose();
     super.dispose();
   }
 
-  void _handleLogin(BuildContext context) {
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
-
-    if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Veuillez remplir tous les champs'),
-          backgroundColor: AppTheme.errorColor,
-        ),
+  void _submit() async {
+    if (_formKey.currentState!.validate()) {
+      final authViewModel = context.read<AuthViewModel>();
+      await authViewModel.login(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
       );
-      return;
-    }
 
-    context.read<AuthViewModel>().login(
-          email: email,
-          password: password,
+      if (authViewModel.isAuthenticated) {
+        widget.onLoginSuccess();
+      } else if (authViewModel.error != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(authViewModel.error!),
+            backgroundColor: AppTheme.errorColor,
+          ),
         );
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final screenHeight = MediaQuery.of(context).size.height;
-    
-    return Consumer<AuthViewModel>(
-      builder: (context, authViewModel, _) {
-        // Naviguer vers le dashboard après un login réussi
-        if (authViewModel.isAuthenticated && !authViewModel.isLoading) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            widget.onLoginSuccess();
-          });
-        }
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundDark,
+      body: Stack(
+        children: [
+          // 1. Alive Background (Neural Network)
+          const Positioned.fill(
+            child: AnimatedBackground(),
+          ),
 
-        return Scaffold(
-          body: Container(
-            decoration: const BoxDecoration(
-              gradient: AppTheme.backgroundGradient,
+          // 2. Holographic Core (The "Brain" behind the form)
+          // Positioned slightly upwards to peak behind the card
+          Positioned(
+            top: MediaQuery.of(context).size.height * 0.15,
+            left: 0,
+            right: 0,
+            child: const Center(
+              child: HolographicCore(size: 300),
             ),
-            child: Stack(
-              children: [
-                // Robot Background
-                Positioned(
-                  top: -50,
-                  right: -80,
-                  child: RobotBackground(
-                    opacity: 0.5,
-                  ),
-                ),
-                // Contenu principal
-                SafeArea(
-                  child: SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    child: FadeTransition(
-                      opacity: _fadeAnimation,
-                      child: SlideTransition(
-                        position: _slideAnimation,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 28,
-                            vertical: 16,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(height: screenHeight * 0.05),
+          ),
 
-                              // Header animé avec logo
-                              _buildHeader(),
-
-                              SizedBox(height: screenHeight * 0.08),
-
-                              // Message d'erreur avec animation
-                              if (authViewModel.error != null)
-                                _buildErrorMessage(authViewModel.error!),
-
-                              // Champs de saisie animés
-                              AnimatedInputField(
-                                controller: _emailController,
-                                label: 'Email',
-                                hint: 'vous@exemple.com',
-                                prefixIcon: Icons.email_outlined,
-                                keyboardType: TextInputType.emailAddress,
-                                isLoading: authViewModel.isLoading,
-                                animationDelay: 100,
+          // 3. Content
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Logo
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            gradient: AppTheme.primaryGradient,
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.primaryColor.withOpacity(0.5),
+                                blurRadius: 20,
                               ),
-
-                              AnimatedInputField(
-                                controller: _passwordController,
-                                label: 'Mot de passe',
-                                hint: '••••••••',
-                                prefixIcon: Icons.lock_outlined,
-                                obscureText: !_passwordVisible,
-                                isLoading: authViewModel.isLoading,
-                                showPasswordToggle: true,
-                                onPasswordToggle: () {
-                                  setState(() {
-                                    _passwordVisible = !_passwordVisible;
-                                  });
-                                },
-                                animationDelay: 200,
-                              ),
-
-                              SizedBox(height: screenHeight * 0.04),
-
-                              // Bouton de connexion animé
-                              SizedBox(
-                                width: double.infinity,
-                                child: AnimatedActionButton(
-                                  label: 'Se connecter',
-                                  onPressed: () => _handleLogin(context),
-                                  isLoading: authViewModel.isLoading,
-                                  isEnabled: !authViewModel.isLoading,
-                                  icon: Icons.login,
-                                ),
-                              ),
-
-                              SizedBox(height: screenHeight * 0.06),
-
-                              // Séparateur
-                              const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 8),
-                                child: AnimatedDivider(text: 'ou'),
-                              ),
-
-                              SizedBox(height: screenHeight * 0.06),
-
-                              // Lien d'inscription
-                              Center(
-                                child: AnimatedTextLink(
-                                  normalText: 'Pas encore de compte? ',
-                                  linkedText: 'S\'inscrire',
-                                  onTap: authViewModel.isLoading
-                                      ? () {}
-                                      : widget.onNavigateToRegister,
-                                  isEnabled: !authViewModel.isLoading,
-                                ),
-                              ),
-
-                              SizedBox(height: screenHeight * 0.04),
-
-                              // Décoration de bas de page
-                              _buildBottomDecoration(),
                             ],
+                          ),
+                          child: const Icon(
+                            Icons.token, // Placeholder for Logo
+                            color: Colors.white,
+                            size: 24,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Text(
+                          "PROMPTCHAIN",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 48),
+
+                    // Glassmorphism Card
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                        child: Container(
+                          padding: const EdgeInsets.all(32),
+                          decoration: BoxDecoration(
+                            color: AppTheme.cardSurface
+                                .withOpacity(0.6), // Semi-transparent
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: Colors.white
+                                  .withOpacity(0.1), // Subtle frost border
+                              width: 1,
+                            ),
+                          ),
+                          child: Form(
+                            key: _formKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                const Text(
+                                  "Login",
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                const Text(
+                                  "Welcome back to the future of blockchain.",
+                                  style: TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 32),
+
+                                // Email Field
+                                const Text(
+                                  "EMAIL / USERNAME",
+                                  style: TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                TextFormField(
+                                  controller: _emailController,
+                                  style: const TextStyle(color: Colors.white),
+                                  decoration: const InputDecoration(
+                                    prefixIcon:
+                                        Icon(Icons.alternate_email, size: 20),
+                                    hintText: "user@promptchain.com",
+                                  ),
+                                  validator: (value) => (value == null ||
+                                          value.isEmpty ||
+                                          !value.contains('@'))
+                                      ? 'Valid email required'
+                                      : null,
+                                ),
+                                const SizedBox(height: 24),
+
+                                // Password Field
+                                const Text(
+                                  "PASSWORD",
+                                  style: TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                TextFormField(
+                                  controller: _passwordController,
+                                  obscureText: _obscurePassword,
+                                  style: const TextStyle(color: Colors.white),
+                                  decoration: InputDecoration(
+                                    prefixIcon: const Icon(Icons.lock_outline,
+                                        size: 20),
+                                    hintText: "••••••••••••",
+                                    suffixIcon: IconButton(
+                                      icon: Icon(
+                                        _obscurePassword
+                                            ? Icons.visibility_off_outlined
+                                            : Icons.visibility_outlined,
+                                        size: 20,
+                                      ),
+                                      onPressed: () {
+                                        setState(() => _obscurePassword =
+                                            !_obscurePassword);
+                                      },
+                                    ),
+                                  ),
+                                  validator: (value) =>
+                                      (value == null || value.length < 6)
+                                          ? 'Min 6 chars'
+                                          : null,
+                                ),
+                                const SizedBox(height: 32),
+
+                                // Login Button
+                                Consumer<AuthViewModel>(
+                                  builder: (context, authViewModel, _) {
+                                    return Container(
+                                      height: 56,
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(16),
+                                        gradient: AppTheme.primaryGradient,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: AppTheme.primaryColor
+                                                .withOpacity(0.4),
+                                            blurRadius: 15,
+                                            offset: const Offset(0, 5),
+                                          ),
+                                        ],
+                                      ),
+                                      child: ElevatedButton(
+                                        onPressed: authViewModel.isLoading
+                                            ? null
+                                            : _submit,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.transparent,
+                                          shadowColor: Colors.transparent,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(16),
+                                          ),
+                                        ),
+                                        child: authViewModel.isLoading
+                                            ? const SizedBox(
+                                                height: 24,
+                                                width: 24,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  color: Colors.white,
+                                                  strokeWidth: 2,
+                                                ),
+                                              )
+                                            : const Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Text(
+                                                    "Login to Dashboard",
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: 16,
+                                                    ),
+                                                  ),
+                                                  SizedBox(width: 8),
+                                                  Icon(
+                                                      Icons
+                                                          .arrow_forward_rounded,
+                                                      color: Colors.white,
+                                                      size: 20),
+                                                ],
+                                              ),
+                                      ),
+                                    );
+                                  },
+                                ),
+
+                                const SizedBox(height: 24),
+
+                                Row(
+                                  children: [
+                                    Expanded(
+                                        child: Divider(
+                                            color: AppTheme.borderColor)),
+                                    Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 16),
+                                      child: Text(
+                                        "OR",
+                                        style: TextStyle(
+                                          color: AppTheme.textTertiary,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                        child: Divider(
+                                            color: AppTheme.borderColor)),
+                                  ],
+                                ),
+
+                                const SizedBox(height: 24),
+
+                                // Connect Wallet Button (Web3)
+                                WalletLoginButton(
+                                  onSuccess: widget.onLoginSuccess,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+
+                    const SizedBox(height: 32),
+
+                    // Footer Links
+                    TextButton(
+                      onPressed: () {},
+                      child: const Text(
+                        "Forgot Password?",
+                        style: TextStyle(color: AppTheme.textSecondary),
+                      ),
+                    ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text(
+                          "Don't have an account? ",
+                          style: TextStyle(color: AppTheme.textSecondary),
+                        ),
+                        GestureDetector(
+                          onTap: widget.onNavigateToRegister,
+                          child: const Text(
+                            "Create Account",
+                            style: TextStyle(
+                              color: AppTheme.primaryColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 48),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                              color: AppTheme.primaryColor,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppTheme.primaryColor,
+                                  blurRadius: 5,
+                                ),
+                              ]),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          "V1.0.5 PROTOCOL ACTIVE",
+                          style: TextStyle(
+                            color: AppTheme.textTertiary.withOpacity(0.5),
+                            fontSize: 10,
+                            letterSpacing: 2,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [AppTheme.primaryColor, AppTheme.secondaryColor],
-            ),
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.primaryColor.withOpacity(0.3),
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.flash_on,
-            color: Colors.white,
-            size: 28,
-          ),
-        ),
-        const SizedBox(height: 20),
-        const Text(
-          'Bienvenue',
-          style: TextStyle(
-            fontSize: 28,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.textPrimary,
-            letterSpacing: -0.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Connectez-vous à votre compte',
-          style: TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w500,
-            color: AppTheme.textSecondary,
-            letterSpacing: 0.2,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildErrorMessage(String error) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 24),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppTheme.errorColor.withOpacity(0.1),
-            AppTheme.errorColor.withOpacity(0.05),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: AppTheme.errorColor.withOpacity(0.3),
-          width: 1.5,
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppTheme.errorColor.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(
-              Icons.error_outlined,
-              color: AppTheme.errorColor,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              error,
-              style: const TextStyle(
-                color: AppTheme.errorColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -324,21 +399,3 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 }
-  Widget _buildBottomDecoration() {
-    return Center(
-      child: Container(
-        width: 100,
-        height: 4,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [
-              Colors.transparent,
-              AppTheme.primaryColor,
-              Colors.transparent,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(2),
-        ),
-      ),
-    );
-  }
