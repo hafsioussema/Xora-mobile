@@ -231,6 +231,22 @@ class ApiService {
     }
   }
 
+  // ========== ANALYSIS ==========
+
+  /// Analyze smart contract intent
+  Future<Map<String, dynamic>> analyzeIntent(String prompt) async {
+    try {
+      final response = await _dio.post(
+        '/analysis/intent',
+        data: {'prompt': prompt},
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Analyze intent error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== HELPERS ==========
 
   Future<String?> _getAccessToken() async {

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:promptchain_mobile/services/api_service.dart';
+import 'package:promptchain_mobile/models/analysis_response_model.dart';
 
 // Components
 import 'components/ai_model_config.dart';
@@ -25,31 +27,108 @@ class GenerateScreen extends StatefulWidget {
 class _GenerateScreenState extends State<GenerateScreen> {
   int _currentStep = 0;
   bool _isProcessing = false;
+  AnalysisResponse? _analysisData;
   
   // Pipeline steps
   final List<String> _steps = ['Intent', 'Template', 'Generate', 'Security', 'Deploy'];
+  
+  final ApiService _apiService = ApiService();
 
   void _handlePromptSubmit(String prompt) async {
     setState(() {
       _isProcessing = true;
-      _currentStep = 1; // Move to Intent/Template
+      _currentStep = 1;
     });
 
-    // Simulate pipeline
     await Future.delayed(2.seconds);
     if (!mounted) return;
-    setState(() => _currentStep = 2); // Generate
+    setState(() => _currentStep = 2);
     
     await Future.delayed(4.seconds);
     if (!mounted) return;
-    setState(() => _currentStep = 3); // Security checks
+    setState(() => _currentStep = 3);
     
     await Future.delayed(3.seconds);
     if (!mounted) return;
     setState(() {
-      _currentStep = 4; // Ready to deploy
+      _currentStep = 4;
       _isProcessing = false;
     });
+  }
+
+  void _handleAnalyze(String prompt) async {
+    // Analyze smart contract intent
+    setState(() => _isProcessing = true);
+    
+    try {
+      final result = await _apiService.analyzeIntent(prompt);
+      
+      if (!mounted) return;
+      
+      setState(() {
+        _analysisData = AnalysisResponse.fromJson(result);
+        _isProcessing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Analysis failed: $e')),
+      );
+    }
+  }
+
+  void _handleReanalyze(String prompt, String modifiedSummary) async {
+    // Preserve structure consistency by passing previous analysis
+    setState(() => _isProcessing = true);
+    
+    try {
+      // Build re-analysis prompt with previous structure
+      final previousStructure = _analysisData != null ? '''
+PREVIOUS ANALYSIS STRUCTURE TO MAINTAIN:
+- Detected Type: ${_analysisData!.detectedType}
+- Features: ${_analysisData!.features.join(', ')}
+- Parameters Keys: ${_analysisData!.parameters.keys.join(', ')}
+- Risks: ${_analysisData!.risks.join(', ')}
+
+IMPORTANT: Keep the EXACT same structure, only update values based on the new description.
+Use the SAME parameter key names: ${_analysisData!.parameters.keys.map((k) => '"$k"').join(', ')}''' : '';
+
+      final reanalysisPrompt = '''You are refining a smart contract analysis based on user modifications.
+
+USER'S REFINED DESCRIPTION: "$modifiedSummary"
+
+$previousStructure
+
+INSTRUCTIONS:
+1. Parse the refined description for updated values
+2. Maintain EXACT same parameter key names from previous analysis
+3. Keep features and risks in the same format
+4. Only update VALUES that changed, preserve structure
+5. Return valid JSON with the same structure
+
+Output ONLY valid JSON, NO additional text.''';
+      
+      // Call API to re-analyze
+      final result = await _apiService.analyzeIntent(reanalysisPrompt);
+      
+      if (!mounted) return;
+      
+      setState(() {
+        _analysisData = AnalysisResponse.fromJson(result);
+        _isProcessing = false;
+      });
+      
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Analysis updated with your changes!')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Re-analysis failed: $e')),
+      );
+    }
   }
 
   @override
@@ -93,7 +172,13 @@ class _GenerateScreenState extends State<GenerateScreen> {
                       const SizedBox(height: 20),
                       const RolesManager().animate().fadeIn().slideY(begin: 0.1, delay: 200.ms),
                       const SizedBox(height: 20),
-                      PromptInput(onSubmit: _handlePromptSubmit),
+                      PromptInput(
+                        onSubmit: _handlePromptSubmit,
+                        onAnalyze: _handleAnalyze,
+                        onReanalyze: _handleReanalyze,
+                        analysisResult: _analysisData,
+                        isAnalyzing: _isProcessing,
+                      ),
                     ],
 
                     // Step 1-4: Processing & Results
