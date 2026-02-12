@@ -59,11 +59,17 @@ class MyApp extends StatelessWidget {
             );
           }
 
-          return const EntryScreen();
+          return LoginScreen(
+            onNavigateToRegister: () => Navigator.pushNamed(context, '/register'),
+            onLoginSuccess: () {}, // Consumer will handle switch to Dashboard
+          );
         },
       ),
       routes: {
-        '/login': (context) => const LoginScreen(),
+        '/login': (context) => LoginScreen(
+          onNavigateToRegister: () => Navigator.pushNamed(context, '/register'),
+          onLoginSuccess: () => Navigator.pushReplacementNamed(context, '/smart-contract'),
+        ),
         '/register': (context) => const RegisterScreen(),
         '/smart-contract': (context) => const GenerateScreen(),
       },

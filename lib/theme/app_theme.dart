@@ -43,6 +43,12 @@ class AppTheme {
     end: Alignment.bottomRight,
   );
 
+  static const LinearGradient backgroundGradient = LinearGradient(
+    colors: [bgPrimary, bgSecondary, bgTertiary],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
   static ThemeData get darkTheme {
     return ThemeData(
       primaryColor: bgPrimary,
