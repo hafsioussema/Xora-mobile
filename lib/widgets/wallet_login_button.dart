@@ -22,10 +22,9 @@ class WalletLoginButton extends StatefulWidget {
 }
 
 class _WalletLoginButtonState extends State<WalletLoginButton> {
-  bool _isConnecting = false;
-
   Future<void> _handleWalletLogin() async {
-    if (_isConnecting) return;
+    final authViewModel = context.read<AuthViewModel>();
+    if (authViewModel.isWalletLoading) return;
     if (!mounted) return;
 
     // Web3 n'est pas supporté sur le web
@@ -45,20 +44,15 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
     // Capture references BEFORE triggering any state changes
     final navigator = Navigator.of(context);
     final scaffoldMessenger = ScaffoldMessenger.of(context);
-    final authViewModel = context.read<AuthViewModel>();
     // Use the root navigator context which stays alive
     final rootContext = navigator.context;
-
-    setState(() => _isConnecting = true);
 
     try {
       await authViewModel.loginWithWallet(rootContext);
 
       if (authViewModel.isAuthenticated) {
-        if (mounted) setState(() => _isConnecting = false);
         widget.onSuccess?.call();
       } else if (authViewModel.error != null) {
-        if (mounted) setState(() => _isConnecting = false);
         scaffoldMessenger.showSnackBar(
           SnackBar(
             content: Text(authViewModel.error!),
@@ -68,8 +62,6 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
         widget.onError?.call();
       }
     } catch (e) {
-      if (mounted) setState(() => _isConnecting = false);
-
       // Don't show error if authentication was cancelled due to screen being closed
       if (e.toString().contains('Authentication cancelled')) {
         return;
@@ -101,9 +93,11 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
   @override
   Widget build(BuildContext context) {
     final isWebPlatform = kIsWeb;
+    final authVM = context.watch<AuthViewModel>();
+    final isConnecting = authVM.isWalletLoading;
 
     return OutlinedButton(
-      onPressed: isWebPlatform || _isConnecting ? null : _handleWalletLogin,
+      onPressed: isWebPlatform || isConnecting || authVM.isLoading ? null : _handleWalletLogin,
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
         side: const BorderSide(color: AppTheme.borderColor),
@@ -114,7 +108,7 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
         backgroundColor: AppTheme.inputFill.withOpacity(0.5),
         disabledBackgroundColor: AppTheme.inputFill.withOpacity(0.3),
       ),
-      child: _isConnecting
+      child: isConnecting
           ? Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [

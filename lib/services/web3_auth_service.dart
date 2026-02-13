@@ -200,18 +200,29 @@ class Web3AuthService {
         _logger.i('Opening modal for wallet connection...');
         _connectionCompleter = Completer<bool>();
 
-        // Open modal (fire-and-forget, the event callback completes the future)
-        openModal().catchError((e) {
-          _logger.e('Modal error (async): $e');
+        try {
+          // Await the modal view. In many versions, this returns when the modal is closed.
+          await openModal();
+          _logger.i('Modal closed, checking connection status...');
+          
+          // Small delay to allow events to process if needed
+          await Future.delayed(const Duration(milliseconds: 500));
+          
+          if (!isConnected && _connectionCompleter != null && !_connectionCompleter!.isCompleted) {
+            _logger.i('User closed modal without connecting. Cancelling.');
+            _connectionCompleter!.complete(false);
+          }
+        } catch (e) {
+          _logger.e('Error opening modal: $e');
           if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
             _connectionCompleter!.complete(false);
           }
-        });
+        }
 
-        _logger.i('Waiting for wallet connection event...');
+        _logger.i('Waiting for wallet connection event (with timeout)...');
         final connected = await _connectionCompleter!.future
-            .timeout(const Duration(seconds: 120), onTimeout: () {
-          _logger.e('Wallet connection timeout after 120 seconds');
+            .timeout(const Duration(seconds: 45), onTimeout: () {
+          _logger.e('Wallet connection timeout after 45 seconds');
           return false;
         });
         _connectionCompleter = null;

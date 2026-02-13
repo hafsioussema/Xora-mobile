@@ -6,92 +6,78 @@ class AppTheme {
   static const Color backgroundDark = Color(0xFF0B0B15); // Deepest dark
   static const Color cardSurface = Color(0xFF13131F); // Card background
   
-  static const Color primaryColor = Color(0xFF8B5CF6); // Bright Violet
-  static const Color primaryAccent = Color(0xFF6366F1); // Indigo
-  static const Color secondaryColor = Color(0xFF2DD4BF); // Teal/Cyan
+  // ─── NEON PALETTE (Matches Web) ───
+  static const Color neonCyan = Color(0xFF00F0FF);
+  static const Color neonPurple = Color(0xFF8B5CF6); // Violet-500
+  static const Color neonMagenta = Color(0xFFFF006E);
+  static const Color neonGreen = Color(0xFF00FF87);
+  static const Color neonOrange = Color(0xFFFF9500);
+  static const Color neonBlue = Color(0xFF3B82F6); // Blue-500
   
-  static const Color textPrimary = Colors.white;
-  static const Color textSecondary = Color(0xFF94A3B8); // Slate 400
-  static const Color textTertiary = Color(0xFF64748B); // Slate 500
-  
-  static const Color inputFill = Color(0xFF0F0F1A);
-  static const Color borderColor = Color(0xFF2D2D3F);
-  
-  static const Color errorColor = Color(0xFFCF6679);
-  static const Color successColor = Color(0xFF10B981); // Green-500
+  // ─── LEGACY / ALIASES ───
+  static const Color primaryColor = neonCyan;
+  static const Color secondaryColor = neonPurple;
+  static const Color errorColor = neonMagenta;
+  static const Color successColor = neonGreen;
+  static const Color inputFill = glassBg;
+  static const Color borderColor = glassBorder;
+  static const Color primaryAccent = neonCyan;
 
-  // Gradients
+  // ─── BACKGROUNDS ───
+  static const Color bgPrimary = Color(0xFF050510); // Deep Space
+  static const Color bgSecondary = Color(0xFF0A0A1A); // Card Surface
+  static const Color bgTertiary = Color(0xFF0F0F2E);
+
+  // ─── UTILITIES ───
+  static const Color textPrimary = Color(0xFFF0F0F0);
+  static const Color textSecondary = Color(0xA6F0F0F0); // 65% opacity
+  static const Color textTertiary = Color(0x66F0F0F0); // 40% opacity
+  
+  static const Color glassBorder = Color(0x14FFFFFF); // 8% opacity White
+  static const Color glassBg = Color(0x08FFFFFF); // 3% opacity White
+
+  // ─── GRADIENTS ───
   static const LinearGradient primaryGradient = LinearGradient(
-    begin: Alignment.centerLeft,
-    end: Alignment.centerRight,
-    colors: [
-      Color(0xFF8B5CF6), // Violet
-      Color(0xFF6366F1), // Indigo
-    ],
+    colors: [neonCyan, neonPurple],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
   );
 
   static const LinearGradient backgroundGradient = LinearGradient(
+    colors: [bgPrimary, bgSecondary, bgTertiary],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [
-      Color(0xFF1A1A2E),
-      Color(0xFF0B0B15),
-    ],
   );
 
-  // ThemeData
-  static ThemeData darkTheme = ThemeData(
-    useMaterial3: true,
-    brightness: Brightness.dark,
-    scaffoldBackgroundColor: backgroundDark,
-    primaryColor: primaryColor,
-    
-    // Color Scheme
-    colorScheme: const ColorScheme.dark(
-      primary: primaryColor,
-      surface: cardSurface,
-      background: backgroundDark,
-      error: errorColor,
-    ),
-
-    // App Bar
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      centerTitle: true,
-    ),
-
-    // Input Decoration
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: inputFill,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: borderColor),
+  static ThemeData get darkTheme {
+    return ThemeData(
+      primaryColor: bgPrimary,
+      scaffoldBackgroundColor: bgPrimary,
+      brightness: Brightness.dark,
+      fontFamily: 'Inter',
+      textTheme: const TextTheme(
+        displayLarge: TextStyle(color: textPrimary, fontSize: 32, fontWeight: FontWeight.bold),
+        displayMedium: TextStyle(color: textPrimary, fontSize: 24, fontWeight: FontWeight.bold),
+        displaySmall: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.bold),
+        bodyLarge: TextStyle(color: textPrimary, fontSize: 16),
+        bodyMedium: TextStyle(color: textSecondary, fontSize: 14),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: borderColor),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: glassBg,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: glassBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: glassBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: neonCyan),
+        ),
       ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: primaryColor, width: 1.5),
-      ),
-      hintStyle: const TextStyle(color: textTertiary, fontSize: 14),
-      labelStyle: const TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
-      prefixIconColor: textTertiary,
-      suffixIconColor: textTertiary,
-    ),
-
-    // Text Theme
-    textTheme: const TextTheme(
-      displayLarge: TextStyle(color: textPrimary, fontSize: 32, fontWeight: FontWeight.bold),
-      displayMedium: TextStyle(color: textPrimary, fontSize: 28, fontWeight: FontWeight.bold),
-      headlineMedium: TextStyle(color: textPrimary, fontSize: 24, fontWeight: FontWeight.w600),
-      bodyLarge: TextStyle(color: textSecondary, fontSize: 16),
-      bodyMedium: TextStyle(color: textSecondary, fontSize: 14),
-      labelSmall: TextStyle(color: textTertiary, fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold),
-    ),
-  );
+    );
+  }
 }

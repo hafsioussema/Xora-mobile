@@ -12,12 +12,15 @@ class AuthViewModel extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   bool _isAuthenticated = false;
+  bool _isWalletLoading = false;
 
   // Getters
   UserModel? get user => _user;
   bool get isLoading => _isLoading;
+  bool get isWalletLoading => _isWalletLoading;
   String? get error => _error;
   bool get isAuthenticated => _isAuthenticated;
+
 
   /// Initialiser le ViewModel
   Future<void> init() async {
@@ -28,13 +31,20 @@ class AuthViewModel extends ChangeNotifier {
   Future<void> checkAuthStatus() async {
     _setLoading(true);
     try {
-      final isAuth = await _repository.isAuthenticated();
-      if (isAuth) {
-        _user = await _repository.getCurrentUser();
-        _isAuthenticated = true;
-      } else {
-        _isAuthenticated = false;
-      }
+      // Add a timeout to prevent hanging on slow network/API
+      await Future.any([
+        _repository.isAuthenticated().then((isAuth) async {
+          if (isAuth) {
+            _user = await _repository.getCurrentUser();
+            _isAuthenticated = true;
+          } else {
+            _isAuthenticated = false;
+          }
+        }),
+        Future.delayed(const Duration(seconds: 3)).then((_) {
+          debugPrint("Auth check timed out, proceeding to entry screen");
+        }),
+      ]);
       _clearError();
     } catch (e) {
       _setError(e.toString());

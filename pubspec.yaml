@@ -17,7 +17,7 @@ dependencies:
   dio: ^5.3.0
 
   # State Management
-  provider: ^6.0.0
+  provider: ^6.1.5+1
   riverpod: ^2.4.0
   flutter_riverpod: ^2.4.0
 
@@ -35,8 +35,9 @@ dependencies:
   web3dart: ^3.0.2
 
   # UI Components
-  cupertino_icons: ^1.0.2
+  cupertino_icons: ^1.0.8
   flutter_svg: ^2.0.0
+  lucide_icons: ^0.257.0
   
   # Advanced Animations
   lottie: ^2.6.0
@@ -50,6 +51,7 @@ dependencies:
 
   # Logging
   logger: ^2.0.0
+  google_fonts: ^8.0.1
 
 dev_dependencies:
   flutter_test:

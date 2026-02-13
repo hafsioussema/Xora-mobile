@@ -62,12 +62,18 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
-        return CustomPaint(
-          painter: NeuralNetworkPainter(
-            particles: _particles,
-            connectionDistance: connectionDistance,
+        return SizedBox.expand(
+          child: CustomPaint(
+            painter: NeuralNetworkPainter(
+              particles: _particles,
+              connectionDistance: connectionDistance,
+              onSizeDetected: (size) {
+                 if (_particles.isEmpty) {
+                   _initParticles(size);
+                 }
+              },
+            ),
           ),
-          child: Container(),
         );
       },
     );
@@ -103,14 +109,19 @@ class Particle {
 class NeuralNetworkPainter extends CustomPainter {
   final List<Particle> particles;
   final double connectionDistance;
+  final Function(Size)? onSizeDetected;
 
   NeuralNetworkPainter({
     required this.particles,
     required this.connectionDistance,
+    this.onSizeDetected,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (onSizeDetected != null) {
+      onSizeDetected!(size);
+    }
     // 1. Draw Mesh Connections
     final paintLine = Paint()
       ..strokeWidth = 0.5

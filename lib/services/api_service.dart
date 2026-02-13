@@ -15,12 +15,14 @@ class ApiService {
   late Logger _logger;
   late LocalStorageService _storageService;
 
-  // Android Emulator: use 10.0.2.2 (emulator's host loopback)
-  // Physical Device: use your computer's local IP (172.16.8.149)
+  // For iOS Simulator: use localhost or 127.0.0.1
+  // For Android Emulator: use 10.0.2.2
+  // For Physical Device: use your computer's local IP (192.168.1.124)
   final String baseUrl = kIsWeb
       ? 'http://localhost:3001/api'
-      // : 'http://10.0.2.2:3001/api'; // For Android Emulator
-      : 'http://172.16.8.149:3001/api'; // ✅ For Physical Phone on WiFi
+      : (defaultTargetPlatform == TargetPlatform.android
+          ? 'http://10.0.2.2:3001/api' // Android Emulator
+          : 'http://127.0.0.1:3001/api'); // iOS Simulator uses localhost
   
   factory ApiService() {
     return _instance;

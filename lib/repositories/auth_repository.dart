@@ -58,8 +58,17 @@ class AuthRepository {
 
   /// Déconnexion utilisateur
   Future<void> logout() async {
-    await _apiService.logout();
-    await _storageService.clearAll();
+    try {
+      // Notify server with a short timeout to prevent hanging the background process
+      // We don't await this strictly before clearing storage to be fast
+      await _apiService.logout().timeout(const Duration(seconds: 3));
+    } catch (e) {
+      // If server logout fails (network error, etc.), we still proceed to clear local data
+      debugPrint('Server logout notification failed: $e');
+    } finally {
+      // Always clear local storage as the final source of truth for auth status on device
+      await _storageService.clearAll();
+    }
   }
 
   /// Récupérer l'utilisateur actuel

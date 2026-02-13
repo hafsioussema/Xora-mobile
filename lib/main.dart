@@ -3,10 +3,12 @@ import 'package:provider/provider.dart';
 import 'services/local_storage_service.dart';
 import 'services/api_service.dart';
 import 'viewmodels/auth_viewmodel.dart';
+import 'screens/entry_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
 import 'theme/app_theme.dart';
+import 'features/contract/presentation/generate_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -38,83 +40,39 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'PromptChain',
       theme: AppTheme.darkTheme,
+      debugShowCheckedModeBanner: false,
       home: Consumer<AuthViewModel>(
         builder: (context, authViewModel, _) {
           if (authViewModel.isLoading) {
             return const Scaffold(
               body: Center(
-                child: CircularProgressIndicator(),
+                child: CircularProgressIndicator(color: AppTheme.neonCyan),
               ),
             );
           }
 
           if (authViewModel.isAuthenticated) {
             return DashboardScreen(
-              onLogout: () {
-                authViewModel.logout();
+              onLogout: () async {
+                await authViewModel.logout();
               },
             );
           }
 
-          return AuthRouter(authViewModel: authViewModel);
+          return LoginScreen(
+            onNavigateToRegister: () => Navigator.pushNamed(context, '/register'),
+            onLoginSuccess: () {}, // Consumer will handle switch to Dashboard
+          );
         },
       ),
-    );
-  }
-}
-
-class AuthRouter extends StatefulWidget {
-  final AuthViewModel authViewModel;
-
-  const AuthRouter({
-    Key? key,
-    required this.authViewModel,
-  }) : super(key: key);
-
-  @override
-  State<AuthRouter> createState() => _AuthRouterState();
-}
-
-class _AuthRouterState extends State<AuthRouter> {
-  int _currentPage = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    return PageView(
-      onPageChanged: (index) => setState(() => _currentPage = index),
-      children: [
-        LoginScreen(
-          onNavigateToRegister: () {
-            _pageViewController.nextPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            );
-          },
-          onLoginSuccess: () {
-            // Navigation sera gérée par l'état du ViewModel
-          },
+      routes: {
+        '/login': (context) => LoginScreen(
+          onNavigateToRegister: () => Navigator.pushNamed(context, '/register'),
+          onLoginSuccess: () => Navigator.pushReplacementNamed(context, '/smart-contract'),
         ),
-        RegisterScreen(
-          onNavigateToLogin: () {
-            _pageViewController.previousPage(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-            );
-          },
-          onRegisterSuccess: () {
-            // Navigation sera gérée par l'état du ViewModel
-          },
-        ),
-      ],
-      controller: _pageViewController,
+        '/register': (context) => const RegisterScreen(),
+        '/smart-contract': (context) => const GenerateScreen(),
+      },
     );
-  }
-
-  late PageController _pageViewController = PageController();
-
-  @override
-  void dispose() {
-    _pageViewController.dispose();
-    super.dispose();
   }
 }
