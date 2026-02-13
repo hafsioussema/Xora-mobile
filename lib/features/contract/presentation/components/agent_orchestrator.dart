@@ -35,6 +35,7 @@ class _AgentOrchestratorState extends State<AgentOrchestrator> {
     for (var event in events) {
       if (!mounted) return;
       await Future.delayed(1.seconds);
+      if (!mounted) return;
       setState(() => _logs.insert(0, event));
     }
   }

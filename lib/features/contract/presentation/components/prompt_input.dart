@@ -246,30 +246,33 @@ class _PromptInputState extends State<PromptInput> {
                         ),
                       ],
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: widget.analysisResult!.features
-                          .map((f) => Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppTheme.neonCyan.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: AppTheme.neonCyan.withOpacity(0.3),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: widget.analysisResult!.features
+                            .map((f) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
                               ),
-                            ),
-                            child: Text(
-                              f,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
+                              decoration: BoxDecoration(
+                                color: AppTheme.neonCyan.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: AppTheme.neonCyan.withOpacity(0.3),
+                                ),
                               ),
-                            ),
-                          ))
-                          .toList(),
+                              child: Text(
+                                f,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ))
+                            .toList(),
+                      ),
                     ),
                   ],
                 ),

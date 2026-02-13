@@ -4,6 +4,9 @@ import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 import 'package:promptchain_mobile/models/analysis_response_model.dart';
+import 'package:promptchain_mobile/models/template.model.dart';
+import 'package:promptchain_mobile/features/contract_generation/widgets/template_preview_card.dart';
+import 'package:promptchain_mobile/features/contract_generation/widgets/dynamic_form.dart';
 
 // Components
 import 'components/ai_model_config.dart';
@@ -28,6 +31,9 @@ class _GenerateScreenState extends State<GenerateScreen> {
   int _currentStep = 0;
   bool _isProcessing = false;
   AnalysisResponse? _analysisData;
+  SmartContractTemplate? _selectedTemplate;
+  List<String> _foundParameters = [];
+  String? _generatedCode;
   
   // Pipeline steps
   final List<String> _steps = ['Intent', 'Template', 'Generate', 'Security', 'Deploy'];
@@ -37,23 +43,58 @@ class _GenerateScreenState extends State<GenerateScreen> {
   void _handlePromptSubmit(String prompt) async {
     setState(() {
       _isProcessing = true;
-      _currentStep = 1;
     });
 
-    await Future.delayed(2.seconds);
-    if (!mounted) return;
-    setState(() => _currentStep = 2);
+    try {
+      // 1. Analyze if not already done
+      if (_analysisData == null) {
+         final result = await _apiService.analyzeIntent(prompt);
+         _analysisData = AnalysisResponse.fromJson(result);
+      }
+
+      // 2. Select Template
+      final selectionResult = await _apiService.selectTemplate(_analysisData!.toJson());
+      final templateData = await _apiService.getTemplateById(selectionResult['templateId']);
+      
+      setState(() {
+        _selectedTemplate = SmartContractTemplate.fromJson(templateData);
+        _foundParameters = List<String>.from(selectionResult['foundParameters'] ?? []);
+        _currentStep = 1; // Move to Template Step
+        _isProcessing = false;
+      });
+      
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to process request: $e')),
+      );
+    }
+  }
+
+  void _handleContractGeneration(Map<String, dynamic> params) async {
+    if (_selectedTemplate == null) return;
     
-    await Future.delayed(4.seconds);
-    if (!mounted) return;
-    setState(() => _currentStep = 3);
+    setState(() => _isProcessing = true);
     
-    await Future.delayed(3.seconds);
-    if (!mounted) return;
-    setState(() {
-      _currentStep = 4;
-      _isProcessing = false;
-    });
+    try {
+      final result = await _apiService.fillTemplate(_selectedTemplate!.id, params);
+      
+      setState(() {
+        _generatedCode = result['filledCode'];
+        _currentStep = 2; // Move to Generate/Preview Step
+        _isProcessing = false;
+      });
+      
+      // Auto-advance removed to allow code review
+      
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Generation failed: $e')),
+      );
+    }
   }
 
   void _handleAnalyze(String prompt) async {
@@ -172,6 +213,7 @@ Output ONLY valid JSON, NO additional text.''';
                       const SizedBox(height: 20),
                       const RolesManager().animate().fadeIn().slideY(begin: 0.1, delay: 200.ms),
                       const SizedBox(height: 20),
+                      const SizedBox(height: 20),
                       PromptInput(
                         onSubmit: _handlePromptSubmit,
                         onAnalyze: _handleAnalyze,
@@ -181,14 +223,51 @@ Output ONLY valid JSON, NO additional text.''';
                       ),
                     ],
 
+                    // Step 1: Template Selection & Parameters
+                    if (_currentStep == 1 && _selectedTemplate != null) ...[
+                      TemplatePreviewCard(template: _selectedTemplate!),
+                      const SizedBox(height: 16),
+                      DynamicForm(
+                        template: _selectedTemplate!,
+                        foundParameters: _foundParameters,
+                        onSubmit: _handleContractGeneration,
+                        isLoading: _isProcessing,
+                      ),
+                    ],
+
                     // Step 1-4: Processing & Results
                     if (_currentStep > 0) ...[
                       AgentOrchestrator(isActive: _isProcessing),
                       
                       if (_currentStep >= 2) ...[
                         const SizedBox(height: 20),
-                        const CodePreview(
-                          code: "// 🤖 AI-Generated Smart Contract\npragma solidity ^0.8.20;\n\nimport \"@openzeppelin/contracts/token/ERC20/ERC20.sol\";\nimport \"@openzeppelin/contracts/access/Ownable.sol\";\n\ncontract PromptToken is ERC20, Ownable {\n    constructor() ERC20(\"PromptToken\", \"PCT\") {\n        _mint(msg.sender, 1000000 * 10**18);\n    }\n}"
+                        CodePreview(
+                          code: _generatedCode ?? "// Error generation code",
+                        ).animate().fadeIn(),
+                      ],
+                      
+                      // Manual Advance to Security
+                      if (_currentStep == 2) ...[
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              setState(() => _currentStep = 3);
+                              // Auto-run simulation when entering security step
+                              Future.delayed(3.seconds, () {
+                                if (mounted) setState(() => _currentStep = 4);
+                              });
+                            },
+                            icon: const Icon(LucideIcons.shieldCheck),
+                            label: const Text('Run Security Audit'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.neonCyan.withOpacity(0.1),
+                              foregroundColor: AppTheme.neonCyan,
+                              side: const BorderSide(color: AppTheme.neonCyan),
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                            ),
+                          ),
                         ).animate().fadeIn(),
                       ],
 

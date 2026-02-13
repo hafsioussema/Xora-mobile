@@ -247,6 +247,61 @@ class ApiService {
     }
   }
 
+  // ========== TEMPLATES ==========
+
+  /// Get all templates
+  Future<List<dynamic>> getTemplates() async {
+    try {
+      final response = await _dio.get('/templates');
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Get templates error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get template by ID
+  Future<Map<String, dynamic>> getTemplateById(String id) async {
+    try {
+      final response = await _dio.get('/templates/$id');
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Get template by id error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Select best template based on analysis
+  Future<Map<String, dynamic>> selectTemplate(Map<String, dynamic> analysis) async {
+    try {
+      final response = await _dio.post(
+        '/templates/select',
+        data: analysis,
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Select template error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Fill template with parameters to generate code
+  Future<Map<String, dynamic>> fillTemplate(String templateId, Map<String, dynamic> parameters) async {
+    try {
+      final response = await _dio.post(
+        '/templates/fill',
+        data: {
+          'templateId': templateId,
+          'parameters': parameters,
+        },
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Fill template error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== HELPERS ==========
 
   Future<String?> _getAccessToken() async {
