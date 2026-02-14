@@ -328,6 +328,32 @@ class ApiService {
     }
   }
 
+  /// Fill template with advanced options (features + compiler settings)
+  Future<Map<String, dynamic>> fillTemplateAdvanced(
+    String templateId,
+    Map<String, dynamic> parameters,
+    List<String> enabledFeatures,
+    List<String> customEvents,
+    Map<String, dynamic> options,
+  ) async {
+    try {
+      final response = await _dio.post(
+        '/templates/fill-advanced',
+        data: {
+          'templateId': templateId,
+          'parameters': parameters,
+          'enabledFeatures': enabledFeatures,
+          'customEvents': customEvents,
+          'options': options,
+        },
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Fill template advanced error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== HELPERS ==========
 
   Future<String?> _getAccessToken() async {

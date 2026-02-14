@@ -59,10 +59,10 @@ class GenerationModeSelector extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
           decoration: BoxDecoration(
-            color: isSelected ? color.withOpacity(0.15) : Colors.transparent,
+            color: isSelected ? color.withValues(alpha: 0.15) : Colors.transparent,
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: isSelected ? color.withOpacity(0.5) : Colors.transparent,
+              color: isSelected ? color.withValues(alpha: 0.5) : Colors.transparent,
             ),
           ),
           child: Row(
@@ -88,9 +88,11 @@ class GenerationModeSelector extends StatelessWidget {
                   Text(
                     description,
                     style: TextStyle(
-                      color: isSelected ? color.withOpacity(0.7) : AppTheme.textTertiary,
+                      color: isSelected ? color.withValues(alpha: 0.7) : AppTheme.textTertiary,
                       fontSize: 10,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),

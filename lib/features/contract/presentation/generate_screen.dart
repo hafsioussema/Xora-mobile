@@ -21,6 +21,7 @@ import 'components/security_gates.dart';
 import 'components/reliability_score.dart';
 import 'components/optimizer_panel.dart';
 import 'components/generation_mode_selector.dart';
+import 'components/advanced_customizer.dart';
 
 class GenerateScreen extends StatefulWidget {
   const GenerateScreen({super.key});
@@ -39,6 +40,17 @@ class _GenerateScreenState extends State<GenerateScreen> {
   String? _generatedCode;
   CodeGenerationResponse? _codeGeneration;
 
+  // Template mode state (matches web)
+  List<SmartContractTemplate> _templates = [];
+  bool _templatesLoading = false;
+  String? _templatesError;
+  String? _selectedTemplateId;
+  Map<String, int>? _matchScores;
+
+  // Advanced customization (matches web)
+  List<String> _enabledFeatures = [];
+  AdvancedFillOptions _advancedOptions = AdvancedFillOptions();
+
   // Pipeline steps
   final List<String> _steps = ['Intent', 'Template', 'Generate', 'Security', 'Deploy'];
 
@@ -53,8 +65,73 @@ class _GenerateScreenState extends State<GenerateScreen> {
       _generatedCode = null;
       _codeGeneration = null;
       _selectedTemplate = null;
+      _selectedTemplateId = null;
       _foundParameters = [];
+      _enabledFeatures = [];
+      _templatesError = null;
+      _matchScores = null;
     });
+
+    // Load templates when switching to template mode (matches web useEffect)
+    if (mode == 'template') {
+      _loadTemplates();
+    }
+  }
+
+  // ─── Load Templates from API (matches web useEffect) ───
+  Future<void> _loadTemplates() async {
+    setState(() {
+      _templatesLoading = true;
+      _templatesError = null;
+    });
+
+    try {
+      final data = await _apiService.getTemplates();
+      if (!mounted) return;
+
+      setState(() {
+        _templates = (data as List)
+            .map((json) => SmartContractTemplate.fromJson(json as Map<String, dynamic>))
+            .toList();
+        _templatesLoading = false;
+        // Auto-select first template if none selected
+        if (_selectedTemplateId == null && _templates.isNotEmpty) {
+          _selectedTemplateId = _templates.first.id;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _templatesError = e.toString();
+        _templatesLoading = false;
+      });
+    }
+  }
+
+  // ─── Template Change Handler (matches web handleTemplateChange) ───
+  Future<void> _handleTemplateChange(String templateId) async {
+    try {
+      final data = await _apiService.getTemplateById(templateId);
+      if (!mounted) return;
+
+      setState(() {
+        _selectedTemplate = SmartContractTemplate.fromJson(data);
+        _selectedTemplateId = _selectedTemplate!.id;
+        _enabledFeatures = [];
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Template switched to ${_selectedTemplate!.name}'),
+          backgroundColor: Colors.green.shade800,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load template: $e')),
+      );
+    }
   }
 
   // ─── Build Synthetic Template from AI Response (matches web) ───
@@ -182,50 +259,126 @@ class _GenerateScreenState extends State<GenerateScreen> {
 
   // ─── Template Mode: Analyze → Select → Fill ───
   void _handleTemplateFlow(String prompt) async {
-    setState(() => _isProcessing = true);
+    setState(() {
+      _isProcessing = true;
+      _currentStep = 1;
+      _codeGeneration = null;
+    });
 
     try {
-      if (_analysisData == null) {
-        final result = await _apiService.analyzeIntent(prompt);
-        _analysisData = AnalysisResponse.fromJson(result);
-      }
-
-      final selectionResult = await _apiService.selectTemplate(_analysisData!.toJson());
-      final templateData = await _apiService.getTemplateById(selectionResult['templateId']);
+      // Step 1: Analyze intent
+      final analysisResult = await _apiService.analyzeIntent(prompt);
+      final analysis = AnalysisResponse.fromJson(analysisResult);
 
       if (!mounted) return;
+      setState(() => _analysisData = analysis);
 
-      setState(() {
-        _selectedTemplate = SmartContractTemplate.fromJson(templateData);
-        _foundParameters = List<String>.from(selectionResult['foundParameters'] ?? []);
-        _currentStep = 1;
-        _isProcessing = false;
-      });
+      // Step 2: Auto-select best template
+      try {
+        final selectionResult = await _apiService.selectTemplate(analysis.toJson());
+        final templateData = await _apiService.getTemplateById(selectionResult['templateId']);
+
+        if (!mounted) return;
+
+        setState(() {
+          _selectedTemplate = SmartContractTemplate.fromJson(templateData);
+          _selectedTemplateId = _selectedTemplate!.id;
+          _foundParameters = List<String>.from(selectionResult['foundParameters'] ?? []);
+
+          // Build match scores for TemplateSelector
+          _matchScores = {
+            selectionResult['templateId'] as String: selectionResult['matchScore'] as int,
+          };
+
+          _currentStep = 2; // Show TemplatePreview + DynamicForm (matches web)
+          _isProcessing = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Analysis complete! Template selected automatically.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } catch (templateError) {
+        if (!mounted) return;
+        setState(() {
+          _currentStep = 2;
+          _isProcessing = false;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Analysis complete! Please select a template.')),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
-      setState(() => _isProcessing = false);
+      setState(() {
+        _isProcessing = false;
+        _currentStep = 0;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to process request: $e')),
       );
     }
   }
 
-  // ─── Template Mode: Fill Parameters → Generate Code ───
+  // ─── Template Mode: Fill Parameters → Generate Code (matches web handleDynamicFormSubmit) ───
   void _handleContractGeneration(Map<String, dynamic> params) async {
     if (_selectedTemplate == null) return;
 
     setState(() => _isProcessing = true);
 
     try {
-      final result = await _apiService.fillTemplate(_selectedTemplate!.id, params);
+      // Use advanced fill when features are enabled or options changed (matches web)
+      if (_enabledFeatures.isNotEmpty || _advancedOptions.license != 'MIT' || _advancedOptions.natspec) {
+        final result = await _apiService.fillTemplateAdvanced(
+          _selectedTemplate!.id,
+          params,
+          _enabledFeatures,
+          [],
+          _advancedOptions.toJson(),
+        );
 
-      if (!mounted) return;
+        if (!mounted) return;
 
-      setState(() {
-        _generatedCode = result['filledCode'];
-        _currentStep = 2;
-        _isProcessing = false;
-      });
+        setState(() {
+          _generatedCode = result['code'];
+          _currentStep = 2;
+          _isProcessing = false;
+        });
+
+        // Show warnings if any
+        final warnings = List<String>.from(result['warnings'] ?? []);
+        for (final w in warnings) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('⚠️ $w'), backgroundColor: Colors.amber.shade800),
+          );
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ Contract generated with ${_enabledFeatures.length} feature(s)!'),
+            backgroundColor: Colors.green.shade800,
+          ),
+        );
+      } else {
+        final result = await _apiService.fillTemplate(_selectedTemplate!.id, params);
+
+        if (!mounted) return;
+
+        setState(() {
+          _generatedCode = result['filledCode'];
+          _currentStep = 2;
+          _isProcessing = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Contract generated successfully!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isProcessing = false);
@@ -361,9 +514,22 @@ Output ONLY valid JSON, NO additional text.''';
                         const SizedBox(height: 16),
                       ],
 
-                      // Template Selector (Template mode only)
+                      // Template Selector (Template mode only — dynamic from API)
                       if (!_useAIGeneration) ...[
-                        const TemplateSelector().animate().fadeIn().slideY(begin: 0.1, delay: 100.ms),
+                        TemplateSelector(
+                          templates: _templates,
+                          selectedId: _selectedTemplateId,
+                          onSelect: _handleTemplateChange,
+                          isLoading: _templatesLoading,
+                          matchScores: _matchScores,
+                        ).animate().fadeIn().slideY(begin: 0.1, delay: 100.ms),
+                        if (_templatesError != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Templates unavailable: $_templatesError',
+                            style: TextStyle(color: Colors.red.shade300, fontSize: 12),
+                          ),
+                        ],
                         const SizedBox(height: 16),
                       ],
 
@@ -379,25 +545,52 @@ Output ONLY valid JSON, NO additional text.''';
                       ).animate().fadeIn().slideY(begin: 0.1, delay: 300.ms),
                     ],
 
-                    // ── Step 1: Template Selection & Parameters (Template mode only) ──
-                    if (_currentStep == 1 && _selectedTemplate != null && !_useAIGeneration) ...[
-                      TemplatePreviewCard(template: _selectedTemplate!),
-                      const SizedBox(height: 16),
-                      DynamicForm(
-                        template: _selectedTemplate!,
-                        foundParameters: _foundParameters,
-                        onSubmit: _handleContractGeneration,
-                        isLoading: _isProcessing,
-                      ),
-                    ],
-
                     // ── Processing indicator ──
                     if (_currentStep > 0) ...[
                       AgentOrchestrator(isActive: _isProcessing),
                     ],
 
-                    // ── Step 2+: Template Preview (AI mode shows synthetic template) ──
-                    if (_currentStep >= 2 && _selectedTemplate != null) ...[
+                    // ── Step 2 (Template mode, no code yet): TemplatePreview + AdvancedCustomizer + DynamicForm ──
+                    if (_currentStep >= 2 && _selectedTemplate != null && !_useAIGeneration && _generatedCode == null) ...[
+                      const SizedBox(height: 16),
+
+                      // Template Preview (metadata only)
+                      TemplatePreviewCard(template: _selectedTemplate!).animate().fadeIn(),
+                      const SizedBox(height: 16),
+
+                      // Template Selector strip (for manual switching)
+                      TemplateSelector(
+                        templates: _templates,
+                        selectedId: _selectedTemplateId,
+                        onSelect: _handleTemplateChange,
+                        isLoading: _templatesLoading,
+                        matchScores: _matchScores,
+                      ).animate().fadeIn(),
+                      const SizedBox(height: 16),
+
+                      // Advanced Customizer (if template has features — matches web)
+                      if (_selectedTemplate!.features.isNotEmpty) ...[
+                        AdvancedCustomizer(
+                          features: _selectedTemplate!.features,
+                          enabledFeatures: _enabledFeatures,
+                          onFeaturesChange: (features) => setState(() => _enabledFeatures = features),
+                          options: _advancedOptions,
+                          onOptionsChange: (options) => setState(() => _advancedOptions = options),
+                        ).animate().fadeIn(),
+                        const SizedBox(height: 16),
+                      ],
+
+                      // DynamicForm for parameter filling
+                      DynamicForm(
+                        template: _selectedTemplate!,
+                        foundParameters: _foundParameters,
+                        onSubmit: _handleContractGeneration,
+                        isLoading: _isProcessing,
+                      ).animate().fadeIn(),
+                    ],
+
+                    // ── Step 2+: Code generated (both modes) — TemplatePreview with code ──
+                    if (_currentStep >= 2 && _selectedTemplate != null && _generatedCode != null) ...[
                       const SizedBox(height: 16),
                       TemplatePreviewCard(
                         template: _selectedTemplate!,
@@ -416,7 +609,7 @@ Output ONLY valid JSON, NO additional text.''';
                     ],
 
                     // ── Step 2: Advance to Security ──
-                    if (_currentStep == 2) ...[
+                    if (_currentStep == 2 && _generatedCode != null) ...[
                       const SizedBox(height: 20),
                       SizedBox(
                         width: double.infinity,
@@ -430,7 +623,7 @@ Output ONLY valid JSON, NO additional text.''';
                           icon: const Icon(LucideIcons.shieldCheck),
                           label: const Text('Run Security Audit'),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.neonCyan.withOpacity(0.1),
+                            backgroundColor: AppTheme.neonCyan.withValues(alpha: 0.1),
                             foregroundColor: AppTheme.neonCyan,
                             side: const BorderSide(color: AppTheme.neonCyan),
                             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -460,7 +653,10 @@ Output ONLY valid JSON, NO additional text.''';
                         },
                       ).animate().fadeIn(),
                       const SizedBox(height: 12),
-                      const SimulationPanel().animate().fadeIn(),
+                      SimulationPanel(
+                        code: _generatedCode,
+                        contractName: _selectedTemplate?.name,
+                      ).animate().fadeIn(),
                     ],
 
                     // ── Step 4: Deploy ──
@@ -500,9 +696,9 @@ Output ONLY valid JSON, NO additional text.''';
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.neonGreen.withOpacity(0.05),
+        color: AppTheme.neonGreen.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.neonGreen.withOpacity(0.3)),
+        border: Border.all(color: AppTheme.neonGreen.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -523,7 +719,7 @@ Output ONLY valid JSON, NO additional text.''';
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: cg.success ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+                  color: cg.success ? Colors.green.withValues(alpha: 0.2) : Colors.red.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -600,7 +796,7 @@ Output ONLY valid JSON, NO additional text.''';
       height: 50,
       width: double.infinity,
       padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
-      color: Colors.black.withOpacity(0.2),
+      color: Colors.black.withValues(alpha: 0.2),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: _steps.length,
@@ -612,41 +808,44 @@ Output ONLY valid JSON, NO additional text.''';
         itemBuilder: (context, index) {
           final isCompleted = index < _currentStep;
           final isCurrent = index == _currentStep;
-          return Row(
-            children: [
-              Container(
-                width: 24,
-                height: 24,
-                decoration: BoxDecoration(
-                  color: isCompleted || isCurrent ? AppTheme.neonCyan : Colors.transparent,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isCompleted || isCurrent ? AppTheme.neonCyan : Colors.white24,
+          return GestureDetector(
+            onTap: isCompleted ? () => setState(() => _currentStep = index) : null,
+            child: Row(
+              children: [
+                Container(
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: isCompleted || isCurrent ? AppTheme.neonCyan : Colors.transparent,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isCompleted || isCurrent ? AppTheme.neonCyan : Colors.white24,
+                    ),
                   ),
-                ),
-                child: isCompleted
-                    ? const Icon(Icons.check, size: 14, color: Colors.black)
-                    : Center(
-                        child: Text(
-                          '${index + 1}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: isCurrent ? Colors.black : Colors.white54,
-                            fontWeight: FontWeight.bold,
+                  child: isCompleted
+                      ? const Icon(Icons.check, size: 14, color: Colors.black)
+                      : Center(
+                          child: Text(
+                            '${index + 1}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: isCurrent ? Colors.black : Colors.white54,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
-                      ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                _steps[index],
-                style: TextStyle(
-                  color: isCompleted || isCurrent ? Colors.white : Colors.white54,
-                  fontSize: 12,
-                  fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
                 ),
-              ),
-            ],
+                const SizedBox(width: 8),
+                Text(
+                  _steps[index],
+                  style: TextStyle(
+                    color: isCompleted || isCurrent ? Colors.white : Colors.white54,
+                    fontSize: 12,
+                    fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                  ),
+                ),
+              ],
+            ),
           );
         },
       ),

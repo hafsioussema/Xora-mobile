@@ -285,14 +285,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            Text(
-              'WELCOME BACK,',
-              style: GoogleFonts.jetBrainsMono(
-                color: AppTheme.textTertiary,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
             ShaderMask(
               shaderCallback: (bounds) => AppTheme.primaryGradient.createShader(
                 Rect.fromLTWH(0, 0, bounds.width, bounds.height),

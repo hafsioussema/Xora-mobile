@@ -1,3 +1,81 @@
+/// Feature extension for advanced template customization (matches web FeatureExtension)
+class FeatureExtension {
+  final String id;
+  final String name;
+  final String description;
+  final String category; // security, access, utility, compliance, gas, upgrade
+  final List<String> incompatibleWith;
+  final List<String> requires;
+  final List<String> imports;
+  final List<String> inheritances;
+  final String? constructorCode;
+  final String bodyCode;
+  final List<String> overrides;
+  final List<TemplateParameter> parameters;
+  final String gasImpact; // none, low, medium, high
+  final String? securityNotes;
+
+  FeatureExtension({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.category,
+    this.incompatibleWith = const [],
+    this.requires = const [],
+    this.imports = const [],
+    this.inheritances = const [],
+    this.constructorCode,
+    required this.bodyCode,
+    this.overrides = const [],
+    this.parameters = const [],
+    required this.gasImpact,
+    this.securityNotes,
+  });
+
+  factory FeatureExtension.fromJson(Map<String, dynamic> json) {
+    return FeatureExtension(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      description: json['description'] as String,
+      category: json['category'] as String,
+      incompatibleWith: List<String>.from(json['incompatibleWith'] as List? ?? []),
+      requires: List<String>.from(json['requires'] as List? ?? []),
+      imports: List<String>.from(json['imports'] as List? ?? []),
+      inheritances: List<String>.from(json['inheritances'] as List? ?? []),
+      constructorCode: json['constructorCode'] as String?,
+      bodyCode: json['bodyCode'] as String? ?? '',
+      overrides: List<String>.from(json['overrides'] as List? ?? []),
+      parameters: (json['parameters'] as List? ?? [])
+          .map((p) => TemplateParameter.fromJson(p as Map<String, dynamic>))
+          .toList(),
+      gasImpact: json['gasImpact'] as String? ?? 'none',
+      securityNotes: json['securityNotes'] as String?,
+    );
+  }
+}
+
+/// Advanced fill options (matches web AdvancedFillOptions)
+class AdvancedFillOptions {
+  String license;
+  String solcVersion;
+  int optimizerRuns;
+  bool natspec;
+
+  AdvancedFillOptions({
+    this.license = 'MIT',
+    this.solcVersion = '^0.8.20',
+    this.optimizerRuns = 200,
+    this.natspec = true,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'license': license,
+    'solcVersion': solcVersion,
+    'optimizerRuns': optimizerRuns,
+    'natspec': natspec,
+  };
+}
+
 class SmartContractTemplate {
   final String id;
   final String name;
@@ -8,6 +86,7 @@ class SmartContractTemplate {
   final String baseCode;
   final List<String> imports;
   final List<TemplateParameter> parameters;
+  final List<FeatureExtension> features;
   final String complexity;
   final String estimatedGasUsage;
   final String auditStatus;
@@ -24,6 +103,7 @@ class SmartContractTemplate {
     required this.baseCode,
     required this.imports,
     required this.parameters,
+    this.features = const [],
     required this.complexity,
     required this.estimatedGasUsage,
     required this.auditStatus,
@@ -39,14 +119,17 @@ class SmartContractTemplate {
       version: json['version'] as String,
       description: json['description'] as String,
       tags: List<String>.from(json['tags'] as List? ?? []),
-      baseCode: json['baseCode'] as String,
+      baseCode: json['baseCode'] as String? ?? '',
       imports: List<String>.from(json['imports'] as List? ?? []),
       parameters: (json['parameters'] as List? ?? [])
           .map((p) => TemplateParameter.fromJson(p as Map<String, dynamic>))
           .toList(),
-      complexity: json['complexity'] as String,
-      estimatedGasUsage: json['estimatedGasUsage'] as String,
-      auditStatus: json['auditStatus'] as String,
+      features: (json['features'] as List? ?? [])
+          .map((f) => FeatureExtension.fromJson(f as Map<String, dynamic>))
+          .toList(),
+      complexity: json['complexity'] as String? ?? 'beginner',
+      estimatedGasUsage: json['estimatedGasUsage'] as String? ?? 'N/A',
+      auditStatus: json['auditStatus'] as String? ?? 'none',
       matchKeywords: List<String>.from(json['matchKeywords'] as List? ?? []),
       relatedFeatures: List<String>.from(json['relatedFeatures'] as List? ?? []),
     );

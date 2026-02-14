@@ -5,6 +5,14 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:promptchain_mobile/models/analysis_response_model.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 
+// Quick-start suggestions (matches web PromptInput.tsx)
+const _suggestions = [
+  'Create an ERC20 token with a fixed supply of 1 million',
+  'Build a DAO governance contract with voting',
+  'Deploy an NFT collection with royalties',
+  'Create a staking pool with reward distribution',
+];
+
 class PromptInput extends StatefulWidget {
   final Function(String) onSubmit;
   final Function(String)? onAnalyze;
@@ -60,15 +68,12 @@ class _PromptInputState extends State<PromptInput> {
 
   void _validate() {
     if (_controller.text.trim().isEmpty) return;
-    
-    // Call parent handler for validation
     if (widget.onAnalyze != null) {
       widget.onAnalyze!(_controller.text);
     }
   }
 
   void _handleDoneEditing() {
-    // Re-analyze with modified summary
     if (widget.onReanalyze != null) {
       widget.onReanalyze!(_controller.text, _summaryController.text);
     }
@@ -80,14 +85,52 @@ class _PromptInputState extends State<PromptInput> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Input section
+        // ── Quick Suggestions (only when no analysis yet) ──
+        if (widget.analysisResult == null && !widget.isAnalyzing) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: _suggestions.map((s) => GestureDetector(
+              onTap: () {
+                _controller.text = s;
+                setState(() {});
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(LucideIcons.lightbulb, size: 12, color: AppTheme.neonCyan.withValues(alpha: 0.7)),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        s,
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 11),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )).toList(),
+          ),
+          const SizedBox(height: 12),
+        ],
+
+        // ── Input section ──
         Container(
           height: 150,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.03),
+            color: Colors.white.withValues(alpha: 0.03),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withOpacity(0.1)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
           ),
           child: Column(
             children: [
@@ -96,11 +139,13 @@ class _PromptInputState extends State<PromptInput> {
                   onChanged: (_) => setState(() {}),
                   controller: _controller,
                   maxLines: null,
+                  maxLength: 500,
                   style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(
                     hintText: 'Describe your smart contract (e.g. Create a DAO token...)',
                     hintStyle: TextStyle(color: Colors.white30),
                     border: InputBorder.none,
+                    counterText: '', // hide default counter
                   ),
                 ),
               ),
@@ -109,7 +154,12 @@ class _PromptInputState extends State<PromptInput> {
                 children: [
                   Text(
                     '${_controller.text.length}/500',
-                    style: const TextStyle(color: Colors.white30, fontSize: 12),
+                    style: TextStyle(
+                      color: _controller.text.length > 450
+                          ? Colors.amber
+                          : Colors.white30,
+                      fontSize: 12,
+                    ),
                   ),
                   if (widget.analysisResult != null)
                     Row(
@@ -128,15 +178,44 @@ class _PromptInputState extends State<PromptInput> {
           ),
         ),
         const SizedBox(height: 12),
+
+        // ── Analyzing Indicator ──
+        if (widget.isAnalyzing) ...[
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppTheme.neonCyan.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.15)),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 18, height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppTheme.neonCyan,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  'AI is analyzing your intent...',
+                  style: TextStyle(color: AppTheme.neonCyan, fontSize: 13),
+                ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1500.ms, color: Colors.white24),
+              ],
+            ),
+          ).animate().fadeIn(),
+          const SizedBox(height: 12),
+        ],
         
-        // Analysis result with editable summary
+        // ── Analysis result with editable summary ──
         if (widget.analysisResult != null) ...[
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppTheme.neonCyan.withOpacity(0.05),
+              color: AppTheme.neonCyan.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppTheme.neonCyan.withOpacity(0.2)),
+              border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.2)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -168,13 +247,13 @@ class _PromptInputState extends State<PromptInput> {
                       ),
                       label: Text(_editingSummary ? 'Done' : 'Edit'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.neonCyan.withOpacity(0.1),
+                        backgroundColor: AppTheme.neonCyan.withValues(alpha: 0.1),
                         foregroundColor: AppTheme.neonCyan,
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(6),
                           side: BorderSide(
-                            color: AppTheme.neonCyan.withOpacity(0.3),
+                            color: AppTheme.neonCyan.withValues(alpha: 0.3),
                           ),
                         ),
                       ),
@@ -192,32 +271,22 @@ class _PromptInputState extends State<PromptInput> {
                     decoration: InputDecoration(
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(
-                          color: AppTheme.neonCyan,
-                        ),
+                        borderSide: const BorderSide(color: AppTheme.neonCyan),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: BorderSide(
-                          color: AppTheme.neonCyan.withOpacity(0.3),
-                        ),
+                        borderSide: BorderSide(color: AppTheme.neonCyan.withValues(alpha: 0.3)),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
-                        borderSide: const BorderSide(
-                          color: AppTheme.neonCyan,
-                        ),
+                        borderSide: const BorderSide(color: AppTheme.neonCyan),
                       ),
                     ),
                   )
                 else
                   Text(
                     _summaryController.text,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                      height: 1.6,
-                    ),
+                    style: const TextStyle(color: Colors.white70, fontSize: 14, height: 1.6),
                   ),
                 const SizedBox(height: 12),
                 
@@ -230,10 +299,7 @@ class _PromptInputState extends State<PromptInput> {
                       children: [
                         Text(
                           'Detected Type',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.6),
-                            fontSize: 12,
-                          ),
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
                         ),
                         const SizedBox(height: 4),
                         Text(
@@ -252,37 +318,78 @@ class _PromptInputState extends State<PromptInput> {
                         runSpacing: 4,
                         children: widget.analysisResult!.features
                             .map((f) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
-                                color: AppTheme.neonCyan.withOpacity(0.1),
+                                color: AppTheme.neonCyan.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: AppTheme.neonCyan.withOpacity(0.3),
-                                ),
+                                border: Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.3)),
                               ),
-                              child: Text(
-                                f,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
+                              child: Text(f, style: const TextStyle(color: Colors.white70, fontSize: 12)),
                             ))
                             .toList(),
                       ),
                     ),
                   ],
                 ),
+
+                // ── Parameters Preview (matches web PromptInput.tsx) ──
+                if (widget.analysisResult!.parameters.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Divider(color: Colors.white.withValues(alpha: 0.06)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'DETECTED PARAMETERS',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.5),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: widget.analysisResult!.parameters.entries.map((e) {
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${e.key}: ',
+                              style: const TextStyle(
+                                fontFamily: 'Courier',
+                                color: Color(0xFF06b6d4),
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Text(
+                              '${e.value}',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.8),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 12),
         ],
         
-        // Action buttons
+        // ── Action buttons ──
         if (widget.analysisResult != null)
           SizedBox(
             width: double.infinity,
@@ -291,27 +398,25 @@ class _PromptInputState extends State<PromptInput> {
               icon: const Icon(LucideIcons.sparkles, size: 16),
               label: const Text('Confirm & Generate'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.neonCyan.withOpacity(0.2),
+                backgroundColor: AppTheme.neonCyan.withValues(alpha: 0.2),
                 foregroundColor: AppTheme.neonCyan,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: AppTheme.neonCyan.withOpacity(0.5)),
+                  side: BorderSide(color: AppTheme.neonCyan.withValues(alpha: 0.5)),
                 ),
               ),
             ),
           ).animate().fadeIn().slideY(begin: 0.2, end: 0)
-        else
+        else if (!widget.isAnalyzing)
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: widget.isAnalyzing || _controller.text.isEmpty ? null : _validate,
-              icon: widget.isAnalyzing 
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) 
-                  : const Icon(LucideIcons.scanLine, size: 16),
-              label: Text(widget.isAnalyzing ? 'Analyzing...' : 'Validate Intent'),
+              onPressed: _controller.text.isEmpty ? null : _validate,
+              icon: const Icon(LucideIcons.scanLine, size: 16),
+              label: const Text('Validate Intent'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white.withOpacity(0.1),
+                backgroundColor: Colors.white.withValues(alpha: 0.1),
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
