@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
-import '../../models/template.model.dart';
-import '../../repositories/template.repository.dart';
+import '../../../models/template.model.dart';
+import '../../../models/analysis_response_model.dart';
+import '../../../repositories/template.repository.dart';
 
 class TemplateSelectionViewModel extends ChangeNotifier {
   final TemplateRepository repository;

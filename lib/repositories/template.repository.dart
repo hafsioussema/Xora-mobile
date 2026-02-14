@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/template.model.dart';
+import '../models/analysis_response_model.dart';
 
 class TemplateRepository {
   static const String baseUrl = 'http://localhost:3001/api';

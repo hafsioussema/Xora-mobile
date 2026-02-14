@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 import 'package:promptchain_mobile/models/analysis_response_model.dart';
 import 'package:promptchain_mobile/models/template.model.dart';
+import 'package:promptchain_mobile/models/code_generation_response.dart';
 import 'package:promptchain_mobile/features/contract_generation/widgets/template_preview_card.dart';
 import 'package:promptchain_mobile/features/contract_generation/widgets/dynamic_form.dart';
 
@@ -19,6 +20,7 @@ import 'components/simulation_panel.dart';
 import 'components/security_gates.dart';
 import 'components/reliability_score.dart';
 import 'components/optimizer_panel.dart';
+import 'components/generation_mode_selector.dart';
 
 class GenerateScreen extends StatefulWidget {
   const GenerateScreen({super.key});
@@ -30,39 +32,175 @@ class GenerateScreen extends StatefulWidget {
 class _GenerateScreenState extends State<GenerateScreen> {
   int _currentStep = 0;
   bool _isProcessing = false;
+  bool _useAIGeneration = true; // Default: AI mode (matches web)
   AnalysisResponse? _analysisData;
   SmartContractTemplate? _selectedTemplate;
   List<String> _foundParameters = [];
   String? _generatedCode;
-  
+  CodeGenerationResponse? _codeGeneration;
+
   // Pipeline steps
   final List<String> _steps = ['Intent', 'Template', 'Generate', 'Security', 'Deploy'];
-  
+
   final ApiService _apiService = ApiService();
 
+  // ─── Generation Mode Toggle ───
+  void _handleGenerationModeChange(String mode) {
+    setState(() {
+      _useAIGeneration = mode == 'ai';
+      _currentStep = 0;
+      _analysisData = null;
+      _generatedCode = null;
+      _codeGeneration = null;
+      _selectedTemplate = null;
+      _foundParameters = [];
+    });
+  }
+
+  // ─── Build Synthetic Template from AI Response (matches web) ───
+  SmartContractTemplate _buildSyntheticTemplate(CodeGenerationResponse response) {
+    final blueprint = response.codeGeneration.blueprint;
+    final analysis = response.analysis;
+
+    final params = analysis.parameters.entries.map((e) {
+      final value = e.value;
+      return TemplateParameter(
+        key: e.key,
+        label: e.key.substring(0, 1).toUpperCase() +
+            e.key.substring(1).replaceAllMapped(RegExp(r'[A-Z]'), (m) => ' ${m.group(0)}'),
+        description: '${e.key}: $value',
+        type: value is num ? 'number' : 'string',
+        required: true,
+        defaultValue: '$value',
+      );
+    }).toList();
+
+    String category = 'token';
+    final dt = analysis.detectedType.toLowerCase();
+    if (dt.contains('nft')) {
+      category = 'nft';
+    } else if (dt.contains('dao')) {
+      category = 'dao';
+    } else if (dt.contains('defi')) {
+      category = 'defi';
+    }
+
+    String complexity = 'beginner';
+    if (analysis.confidenceScore < 50) {
+      complexity = 'advanced';
+    } else if (analysis.confidenceScore < 80) {
+      complexity = 'intermediate';
+    }
+
+    return SmartContractTemplate(
+      id: 'ai-generated-${DateTime.now().millisecondsSinceEpoch}',
+      name: blueprint.contractName.isNotEmpty ? blueprint.contractName : analysis.detectedType,
+      category: category,
+      version: blueprint.solidityVersion,
+      description: analysis.summary,
+      tags: analysis.features,
+      baseCode: response.codeGeneration.code,
+      imports: blueprint.imports,
+      parameters: params,
+      complexity: complexity,
+      estimatedGasUsage: '~${(response.codeGeneration.code.length * 0.8).round()}',
+      auditStatus: 'none',
+      matchKeywords: analysis.features,
+      relatedFeatures: analysis.features,
+    );
+  }
+
+  // ─── Prompt Submit: routes to AI or Template mode ───
   void _handlePromptSubmit(String prompt) async {
+    if (_useAIGeneration) {
+      _handleAIGeneration(prompt);
+    } else {
+      _handleTemplateFlow(prompt);
+    }
+  }
+
+  // ─── AI Mode: Full end-to-end pipeline ───
+  void _handleAIGeneration(String prompt) async {
     setState(() {
       _isProcessing = true;
+      _currentStep = 1;
+      _selectedTemplate = null;
+      _generatedCode = null;
+      _codeGeneration = null;
     });
 
     try {
-      // 1. Analyze if not already done
+      final result = await _apiService.generateSmartContract(prompt);
+      final response = CodeGenerationResponse.fromJson(result);
+
+      if (!mounted) return;
+
+      setState(() {
+        _codeGeneration = response;
+        _analysisData = response.analysis;
+        _generatedCode = response.codeGeneration.code;
+
+        if (response.success) {
+          _selectedTemplate = _buildSyntheticTemplate(response);
+          _currentStep = 3; // Jump to code review (matches web)
+        } else {
+          _currentStep = 2;
+        }
+        _isProcessing = false;
+      });
+
+      if (response.success) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '✅ Contract generated in ${response.codeGeneration.totalIterations} iteration(s)!',
+            ),
+            backgroundColor: Colors.green.shade800,
+          ),
+        );
+      } else {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('❌ Generation failed after multiple attempts'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isProcessing = false;
+        _currentStep = 0;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed: $e')),
+      );
+    }
+  }
+
+  // ─── Template Mode: Analyze → Select → Fill ───
+  void _handleTemplateFlow(String prompt) async {
+    setState(() => _isProcessing = true);
+
+    try {
       if (_analysisData == null) {
-         final result = await _apiService.analyzeIntent(prompt);
-         _analysisData = AnalysisResponse.fromJson(result);
+        final result = await _apiService.analyzeIntent(prompt);
+        _analysisData = AnalysisResponse.fromJson(result);
       }
 
-      // 2. Select Template
       final selectionResult = await _apiService.selectTemplate(_analysisData!.toJson());
       final templateData = await _apiService.getTemplateById(selectionResult['templateId']);
-      
+
+      if (!mounted) return;
+
       setState(() {
         _selectedTemplate = SmartContractTemplate.fromJson(templateData);
         _foundParameters = List<String>.from(selectionResult['foundParameters'] ?? []);
-        _currentStep = 1; // Move to Template Step
+        _currentStep = 1;
         _isProcessing = false;
       });
-      
     } catch (e) {
       if (!mounted) return;
       setState(() => _isProcessing = false);
@@ -72,22 +210,22 @@ class _GenerateScreenState extends State<GenerateScreen> {
     }
   }
 
+  // ─── Template Mode: Fill Parameters → Generate Code ───
   void _handleContractGeneration(Map<String, dynamic> params) async {
     if (_selectedTemplate == null) return;
-    
+
     setState(() => _isProcessing = true);
-    
+
     try {
       final result = await _apiService.fillTemplate(_selectedTemplate!.id, params);
-      
+
+      if (!mounted) return;
+
       setState(() {
         _generatedCode = result['filledCode'];
-        _currentStep = 2; // Move to Generate/Preview Step
+        _currentStep = 2;
         _isProcessing = false;
       });
-      
-      // Auto-advance removed to allow code review
-      
     } catch (e) {
       if (!mounted) return;
       setState(() => _isProcessing = false);
@@ -97,15 +235,15 @@ class _GenerateScreenState extends State<GenerateScreen> {
     }
   }
 
+  // ─── Analysis (intent validation) ───
   void _handleAnalyze(String prompt) async {
-    // Analyze smart contract intent
     setState(() => _isProcessing = true);
-    
+
     try {
       final result = await _apiService.analyzeIntent(prompt);
-      
+
       if (!mounted) return;
-      
+
       setState(() {
         _analysisData = AnalysisResponse.fromJson(result);
         _isProcessing = false;
@@ -119,13 +257,13 @@ class _GenerateScreenState extends State<GenerateScreen> {
     }
   }
 
+  // ─── Re-analyze (edit summary) ───
   void _handleReanalyze(String prompt, String modifiedSummary) async {
-    // Preserve structure consistency by passing previous analysis
     setState(() => _isProcessing = true);
-    
+
     try {
-      // Build re-analysis prompt with previous structure
-      final previousStructure = _analysisData != null ? '''
+      final previousStructure = _analysisData != null
+          ? '''
 PREVIOUS ANALYSIS STRUCTURE TO MAINTAIN:
 - Detected Type: ${_analysisData!.detectedType}
 - Features: ${_analysisData!.features.join(', ')}
@@ -133,7 +271,8 @@ PREVIOUS ANALYSIS STRUCTURE TO MAINTAIN:
 - Risks: ${_analysisData!.risks.join(', ')}
 
 IMPORTANT: Keep the EXACT same structure, only update values based on the new description.
-Use the SAME parameter key names: ${_analysisData!.parameters.keys.map((k) => '"$k"').join(', ')}''' : '';
+Use the SAME parameter key names: ${_analysisData!.parameters.keys.map((k) => '"$k"').join(', ')}'''
+          : '';
 
       final reanalysisPrompt = '''You are refining a smart contract analysis based on user modifications.
 
@@ -149,17 +288,16 @@ INSTRUCTIONS:
 5. Return valid JSON with the same structure
 
 Output ONLY valid JSON, NO additional text.''';
-      
-      // Call API to re-analyze
+
       final result = await _apiService.analyzeIntent(reanalysisPrompt);
-      
+
       if (!mounted) return;
-      
+
       setState(() {
         _analysisData = AnalysisResponse.fromJson(result);
         _isProcessing = false;
       });
-      
+
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Analysis updated with your changes!')),
       );
@@ -182,7 +320,10 @@ Output ONLY valid JSON, NO additional text.''';
             const SizedBox(width: 8),
             RichText(
               text: TextSpan(
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold, fontFamily: 'SpaceGrotesk'),
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'SpaceGrotesk',
+                    ),
                 children: const [
                   TextSpan(text: 'Prompt'),
                   TextSpan(text: 'Chain', style: TextStyle(color: AppTheme.neonCyan)),
@@ -205,26 +346,41 @@ Output ONLY valid JSON, NO additional text.''';
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Step 0: Initial Configuration
+                    // ── Step 0: Configuration & Prompt ──
                     if (_currentStep == 0) ...[
-                      const AIModelConfig().animate().fadeIn().slideY(begin: 0.1),
-                      const SizedBox(height: 20),
-                      const TemplateSelector().animate().fadeIn().slideY(begin: 0.1, delay: 100.ms),
-                      const SizedBox(height: 20),
+                      // Generation Mode Toggle (AI vs Template)
+                      GenerationModeSelector(
+                        mode: _useAIGeneration ? 'ai' : 'template',
+                        onChanged: _handleGenerationModeChange,
+                      ).animate().fadeIn().slideY(begin: 0.1),
+                      const SizedBox(height: 16),
+
+                      // AI Model Config (AI mode only)
+                      if (_useAIGeneration) ...[
+                        const AIModelConfig().animate().fadeIn().slideY(begin: 0.1, delay: 100.ms),
+                        const SizedBox(height: 16),
+                      ],
+
+                      // Template Selector (Template mode only)
+                      if (!_useAIGeneration) ...[
+                        const TemplateSelector().animate().fadeIn().slideY(begin: 0.1, delay: 100.ms),
+                        const SizedBox(height: 16),
+                      ],
+
                       const RolesManager().animate().fadeIn().slideY(begin: 0.1, delay: 200.ms),
-                      const SizedBox(height: 20),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
+
                       PromptInput(
                         onSubmit: _handlePromptSubmit,
                         onAnalyze: _handleAnalyze,
                         onReanalyze: _handleReanalyze,
                         analysisResult: _analysisData,
                         isAnalyzing: _isProcessing,
-                      ),
+                      ).animate().fadeIn().slideY(begin: 0.1, delay: 300.ms),
                     ],
 
-                    // Step 1: Template Selection & Parameters
-                    if (_currentStep == 1 && _selectedTemplate != null) ...[
+                    // ── Step 1: Template Selection & Parameters (Template mode only) ──
+                    if (_currentStep == 1 && _selectedTemplate != null && !_useAIGeneration) ...[
                       TemplatePreviewCard(template: _selectedTemplate!),
                       const SizedBox(height: 16),
                       DynamicForm(
@@ -235,77 +391,206 @@ Output ONLY valid JSON, NO additional text.''';
                       ),
                     ],
 
-                    // Step 1-4: Processing & Results
+                    // ── Processing indicator ──
                     if (_currentStep > 0) ...[
                       AgentOrchestrator(isActive: _isProcessing),
-                      
-                      if (_currentStep >= 2) ...[
-                        const SizedBox(height: 20),
-                        CodePreview(
-                          code: _generatedCode ?? "// Error generation code",
-                        ).animate().fadeIn(),
-                      ],
-                      
-                      // Manual Advance to Security
-                      if (_currentStep == 2) ...[
-                        const SizedBox(height: 20),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: () {
-                              setState(() => _currentStep = 3);
-                              // Auto-run simulation when entering security step
-                              Future.delayed(3.seconds, () {
-                                if (mounted) setState(() => _currentStep = 4);
-                              });
-                            },
-                            icon: const Icon(LucideIcons.shieldCheck),
-                            label: const Text('Run Security Audit'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.neonCyan.withOpacity(0.1),
-                              foregroundColor: AppTheme.neonCyan,
-                              side: const BorderSide(color: AppTheme.neonCyan),
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                            ),
+                    ],
+
+                    // ── Step 2+: Template Preview (AI mode shows synthetic template) ──
+                    if (_currentStep >= 2 && _selectedTemplate != null) ...[
+                      const SizedBox(height: 16),
+                      TemplatePreviewCard(
+                        template: _selectedTemplate!,
+                        generatedCode: _generatedCode,
+                      ).animate().fadeIn(),
+                    ],
+
+                    // ── Step 2+: Code Display ──
+                    if (_currentStep >= 2 && _generatedCode != null) ...[
+                      const SizedBox(height: 16),
+                      CodePreview(
+                        code: _generatedCode!,
+                        contractName: _selectedTemplate?.name,
+                        iterations: _codeGeneration?.codeGeneration.totalIterations,
+                      ).animate().fadeIn(),
+                    ],
+
+                    // ── Step 2: Advance to Security ──
+                    if (_currentStep == 2) ...[
+                      const SizedBox(height: 20),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            setState(() => _currentStep = 3);
+                            Future.delayed(3.seconds, () {
+                              if (mounted) setState(() => _currentStep = 4);
+                            });
+                          },
+                          icon: const Icon(LucideIcons.shieldCheck),
+                          label: const Text('Run Security Audit'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.neonCyan.withOpacity(0.1),
+                            foregroundColor: AppTheme.neonCyan,
+                            side: const BorderSide(color: AppTheme.neonCyan),
+                            padding: const EdgeInsets.symmetric(vertical: 16),
                           ),
-                        ).animate().fadeIn(),
+                        ),
+                      ).animate().fadeIn(),
+                    ],
+
+                    // ── Step 3+: Security, Optimizer, Simulation ──
+                    if (_currentStep >= 3) ...[
+                      const SizedBox(height: 20),
+
+                      // AI Generation Info Card
+                      if (_codeGeneration != null) ...[
+                        _buildAIGenerationInfoCard(),
+                        const SizedBox(height: 16),
                       ],
 
-                      if (_currentStep >= 3) ...[
-                        const SizedBox(height: 20),
-                        ReliabilityScore(score: _currentStep == 4 ? 96 : 45).animate().fadeIn(),
-                        const SizedBox(height: 12),
-                        SecurityGates(passedGates: _currentStep == 4 ? 6 : 2).animate().fadeIn(),
-                        const SizedBox(height: 12),
-                        const OptimizerPanel().animate().fadeIn(),
-                        const SizedBox(height: 12),
-                        const SimulationPanel().animate().fadeIn(),
-                      ],
-                      
-                      if (_currentStep == 4) ...[
-                        const SizedBox(height: 30),
-                        SizedBox(
-                          width: double.infinity,
-                          child: ElevatedButton.icon(
-                            onPressed: () {},
-                            icon: const Icon(LucideIcons.rocket),
-                            label: const Text('Deploy to Mainnet'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppTheme.neonCyan,
-                              foregroundColor: Colors.black,
-                              padding: const EdgeInsets.symmetric(vertical: 16),
-                              textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                            ),
-                          ),
-                        ).animate().fadeIn().scale(),
-                      ]
+                      ReliabilityScore(score: _currentStep >= 4 ? 96 : 45).animate().fadeIn(),
+                      const SizedBox(height: 12),
+                      SecurityGates(passedGates: _currentStep >= 4 ? 6 : 2).animate().fadeIn(),
+                      const SizedBox(height: 12),
+                      OptimizerPanel(
+                        code: _generatedCode,
+                        onCodeOptimized: (optimizedCode) {
+                          setState(() => _generatedCode = optimizedCode);
+                        },
+                      ).animate().fadeIn(),
+                      const SizedBox(height: 12),
+                      const SimulationPanel().animate().fadeIn(),
                     ],
+
+                    // ── Step 4: Deploy ──
+                    if (_currentStep >= 4) ...[
+                      const SizedBox(height: 30),
+                      SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton.icon(
+                          onPressed: () {},
+                          icon: const Icon(LucideIcons.rocket),
+                          label: const Text('Deploy to Mainnet'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.neonCyan,
+                            foregroundColor: Colors.black,
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          ),
+                        ),
+                      ).animate().fadeIn().scale(),
+                    ],
+
+                    const SizedBox(height: 40),
                   ],
                 ),
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  // ─── AI Generation Info Card ───
+  Widget _buildAIGenerationInfoCard() {
+    final cg = _codeGeneration!;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.neonGreen.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.neonGreen.withOpacity(0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(LucideIcons.sparkles, color: AppTheme.neonGreen, size: 18),
+              const SizedBox(width: 8),
+              const Text(
+                'AI Generation Result',
+                style: TextStyle(
+                  color: AppTheme.neonGreen,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: cg.success ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  cg.success ? 'SUCCESS' : 'FAILED',
+                  style: TextStyle(
+                    color: cg.success ? Colors.green : Colors.red,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _buildInfoChip('Iterations', '${cg.codeGeneration.totalIterations}'),
+              const SizedBox(width: 12),
+              _buildInfoChip('Time', '${(cg.totalTime / 1000).toStringAsFixed(1)}s'),
+              const SizedBox(width: 12),
+              _buildInfoChip('Code', '${cg.codeGeneration.code.length} chars'),
+            ],
+          ),
+          if (cg.codeGeneration.compilation.success) ...[
+            const SizedBox(height: 8),
+            const Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.green, size: 14),
+                SizedBox(width: 4),
+                Text(
+                  'Compilation successful',
+                  style: TextStyle(color: Colors.green, fontSize: 12),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoChip(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: AppTheme.glassBg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppTheme.glassBorder),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              color: AppTheme.neonCyan,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppTheme.textTertiary,
+              fontSize: 10,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -339,13 +624,18 @@ Output ONLY valid JSON, NO additional text.''';
                     color: isCompleted || isCurrent ? AppTheme.neonCyan : Colors.white24,
                   ),
                 ),
-                child: isCompleted 
+                child: isCompleted
                     ? const Icon(Icons.check, size: 14, color: Colors.black)
-                    : Center(child: Text('${index + 1}', style: TextStyle(
-                        fontSize: 10, 
-                        color: isCurrent ? Colors.black : Colors.white54,
-                        fontWeight: FontWeight.bold
-                      ))),
+                    : Center(
+                        child: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: isCurrent ? Colors.black : Colors.white54,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
               ),
               const SizedBox(width: 8),
               Text(

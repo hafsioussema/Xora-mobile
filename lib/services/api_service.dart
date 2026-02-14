@@ -247,6 +247,32 @@ class ApiService {
     }
   }
 
+  // ========== AI CODE GENERATION (Phase 3) ==========
+
+  /// Generate smart contract using AI — end-to-end pipeline
+  /// POST /api/integration/analyze-and-generate
+  Future<Map<String, dynamic>> generateSmartContract(
+    String prompt, {
+    int maxIterations = 3,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/integration/analyze-and-generate',
+        data: {
+          'prompt': prompt,
+          'maxIterations': maxIterations,
+        },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 120), // AI generation can take time
+        ),
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('AI Code Generation error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== TEMPLATES ==========
 
   /// Get all templates

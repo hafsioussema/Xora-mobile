@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../models/template.model.dart';
+import '../../../models/analysis_response_model.dart';
 import '../../../repositories/template.repository.dart';
 import '../viewmodels/template_selection.viewmodel.dart';
 import '../widgets/template_preview_card.dart';
