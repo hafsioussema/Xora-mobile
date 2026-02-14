@@ -605,6 +605,7 @@ Output ONLY valid JSON, NO additional text.''';
                         code: _generatedCode!,
                         contractName: _selectedTemplate?.name,
                         iterations: _codeGeneration?.codeGeneration.totalIterations,
+                        onCodeChanged: (code) => setState(() => _generatedCode = code),
                       ).animate().fadeIn(),
                     ],
 
