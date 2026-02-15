@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/animated_background.dart';
 import '../providers/workflow_providers.dart';
 import '../widgets/workflow_card.dart';
 import 'workflow_details_screen.dart';
@@ -18,185 +19,190 @@ class WorkflowsScreen extends ConsumerWidget {
     final workflowListAsync = ref.watch(workflowListProvider);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundDark,
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => ref.read(workflowListProvider.notifier).refresh(),
-          color: AppTheme.neonCyan,
-          backgroundColor: AppTheme.bgSecondary,
-          child: CustomScrollView(
-            slivers: [
-              // ─── HEADER ───
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Row(
-                    children: [
-                      GestureDetector(
-                        onTap: () => Navigator.pop(context),
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppTheme.glassBg,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppTheme.glassBorder),
-                          ),
-                          child: const Icon(Icons.arrow_back_ios_new,
-                              color: AppTheme.textSecondary, size: 16),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'My Workflows',
-                          style: GoogleFonts.inter(
-                            color: AppTheme.textPrimary,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                      // + Button (matching Stitch design)
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const CreateWorkflowScreen(),
+      backgroundColor: AppTheme.bgPrimary,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AnimatedBackground()),
+          SafeArea(
+            child: RefreshIndicator(
+              onRefresh: () => ref.read(workflowListProvider.notifier).refresh(),
+              color: AppTheme.neonCyan,
+              backgroundColor: AppTheme.bgSecondary,
+              child: CustomScrollView(
+                slivers: [
+                  // ─── HEADER ───
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Row(
+                        children: [
+                          GestureDetector(
+                            onTap: () => Navigator.pop(context),
+                            child: Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: AppTheme.glassBg,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AppTheme.glassBorder),
+                              ),
+                              child: const Icon(Icons.arrow_back_ios_new,
+                                  color: AppTheme.textSecondary, size: 16),
                             ),
-                          );
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [AppTheme.neonCyan, AppTheme.neonPurple],
-                            ),
-                            borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(Icons.add, color: Colors.white, size: 20),
-                        ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'My Workflows',
+                              style: GoogleFonts.inter(
+                                color: AppTheme.textPrimary,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          // + Button (matching Stitch design)
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => const CreateWorkflowScreen(),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [AppTheme.neonCyan, AppTheme.neonPurple],
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Icon(Icons.add, color: Colors.white, size: 20),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // ─── STATS OVERVIEW (2×2 Grid) ───
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-                  child: _buildStatsOverview(context, ref),
-                ),
-              ),
-
-              // ─── WORKFLOW LIST ───
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-                  child: Text(
-                    'Your Workflows',
-                    style: GoogleFonts.inter(
-                      color: AppTheme.textSecondary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                ),
-              ),
 
-              workflowListAsync.when(
-                data: (workflows) {
-                  if (workflows.isEmpty) {
-                    return SliverFillRemaining(
+                  // ─── STATS OVERVIEW (2×2 Grid) ───
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                      child: _buildStatsOverview(context, ref),
+                    ),
+                  ),
+
+                  // ─── WORKFLOW LIST ───
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                      child: Text(
+                        'Your Workflows',
+                        style: GoogleFonts.inter(
+                          color: AppTheme.textSecondary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  workflowListAsync.when(
+                    data: (workflows) {
+                      if (workflows.isEmpty) {
+                        return SliverFillRemaining(
+                          child: Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.webhook,
+                                    size: 64, color: AppTheme.textTertiary),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'No workflows yet',
+                                  style: TextStyle(color: AppTheme.textSecondary),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Create one from the web dashboard',
+                                  style: TextStyle(
+                                      color: AppTheme.textTertiary, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+                      return SliverPadding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        sliver: SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, index) {
+                              final workflow = workflows[index];
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: WorkflowCard(
+                                  workflow: workflow,
+                                  onToggle: (value) {
+                                    ref
+                                        .read(workflowListProvider.notifier)
+                                        .toggleWorkflow(workflow.id, value);
+                                  },
+                                  onTap: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            WorkflowDetailsScreen(workflow: workflow),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              );
+                            },
+                            childCount: workflows.length,
+                          ),
+                        ),
+                      );
+                    },
+                    loading: () => const SliverFillRemaining(
+                      child: Center(
+                        child: CircularProgressIndicator(color: AppTheme.neonCyan),
+                      ),
+                    ),
+                    error: (error, stack) => SliverFillRemaining(
                       child: Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.webhook,
-                                size: 64, color: AppTheme.textTertiary),
+                            const Icon(Icons.error_outline,
+                                color: AppTheme.errorColor, size: 48),
                             const SizedBox(height: 16),
                             Text(
-                              'No workflows yet',
+                              'Failed to load workflows',
                               style: TextStyle(color: AppTheme.textSecondary),
                             ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Create one from the web dashboard',
-                              style: TextStyle(
-                                  color: AppTheme.textTertiary, fontSize: 12),
+                            TextButton(
+                              onPressed: () =>
+                                  ref.read(workflowListProvider.notifier).refresh(),
+                              child: const Text('Retry',
+                                  style: TextStyle(color: AppTheme.neonCyan)),
                             ),
                           ],
                         ),
                       ),
-                    );
-                  }
-                  return SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    sliver: SliverList(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final workflow = workflows[index];
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: WorkflowCard(
-                              workflow: workflow,
-                              onToggle: (value) {
-                                ref
-                                    .read(workflowListProvider.notifier)
-                                    .toggleWorkflow(workflow.id, value);
-                              },
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (context) =>
-                                        WorkflowDetailsScreen(workflow: workflow),
-                                  ),
-                                );
-                              },
-                            ),
-                          );
-                        },
-                        childCount: workflows.length,
-                      ),
-                    ),
-                  );
-                },
-                loading: () => const SliverFillRemaining(
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppTheme.neonCyan),
-                  ),
-                ),
-                error: (error, stack) => SliverFillRemaining(
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.error_outline,
-                            color: AppTheme.errorColor, size: 48),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Failed to load workflows',
-                          style: TextStyle(color: AppTheme.textSecondary),
-                        ),
-                        TextButton(
-                          onPressed: () =>
-                              ref.read(workflowListProvider.notifier).refresh(),
-                          child: const Text('Retry',
-                              style: TextStyle(color: AppTheme.neonCyan)),
-                        ),
-                      ],
                     ),
                   ),
-                ),
-              ),
 
-              // Bottom spacing
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
-            ],
+                  // Bottom spacing
+                  const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                ],
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

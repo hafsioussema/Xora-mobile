@@ -6,6 +6,7 @@ import '../../../theme/app_theme.dart';
 import '../../../widgets/glass_button.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../widgets/command_list_widget.dart';
+import '../../../widgets/animated_background.dart';
 import '../models/template_model.dart';
 import '../providers/create_workflow_provider.dart';
 
@@ -60,49 +61,10 @@ class _CreateWorkflowScreenState extends ConsumerState<CreateWorkflowScreen> {
     final state = ref.watch(createWorkflowProvider);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundDark,
+      backgroundColor: AppTheme.bgPrimary,
       body: Stack(
         children: [
-          // Background Elements (Blobs)
-          Positioned(
-            top: -100,
-            right: -100,
-            child: Container(
-              width: 300,
-              height: 300,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppTheme.neonCyan.withOpacity(0.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.neonCyan.withOpacity(0.2),
-                    blurRadius: 100,
-                    spreadRadius: 50,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -50,
-            left: -50,
-            child: Container(
-              width: 250,
-              height: 250,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppTheme.neonPurple.withOpacity(0.2),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.neonPurple.withOpacity(0.2),
-                    blurRadius: 100,
-                    spreadRadius: 50,
-                  ),
-                ],
-              ),
-            ),
-          ),
-
+          const Positioned.fill(child: AnimatedBackground()),
           SafeArea(
             child: Column(
               children: [

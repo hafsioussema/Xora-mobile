@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/animated_background.dart';
 import '../models/workflow_model.dart';
 import '../providers/workflow_providers.dart';
 import '../widgets/execution_chart.dart';
@@ -38,43 +39,48 @@ class _WorkflowDetailsScreenState extends ConsumerState<WorkflowDetailsScreen> {
         workflowExecutionsProvider(workflow.id));
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundDark,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ─── BACK + TITLE HEADER ───
-              _buildTopHeader(context),
-              const SizedBox(height: 16),
+      backgroundColor: AppTheme.bgPrimary,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AnimatedBackground()),
+          SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // ─── BACK + TITLE HEADER ───
+                  _buildTopHeader(context),
+                  const SizedBox(height: 16),
 
-              // ─── WORKFLOW NAME + STATUS + ACTIONS ───
-              _buildWorkflowHeader(workflow),
-              const SizedBox(height: 20),
+                  // ─── WORKFLOW NAME + STATUS + ACTIONS ───
+                  _buildWorkflowHeader(workflow),
+                  const SizedBox(height: 20),
 
-              // ─── 2×2 STATS GRID ───
-              statsAsync.when(
-                data: (stats) => StatsGrid(stats: stats),
-                loading: () => const SizedBox(
-                  height: 180,
-                  child: Center(
-                      child: CircularProgressIndicator(color: AppTheme.neonCyan)),
-                ),
-                error: (err, _) => _buildErrorPlaceholder('Failed to load stats'),
+                  // ─── 2×2 STATS GRID ───
+                  statsAsync.when(
+                    data: (stats) => StatsGrid(stats: stats),
+                    loading: () => const SizedBox(
+                      height: 180,
+                      child: Center(
+                          child: CircularProgressIndicator(color: AppTheme.neonCyan)),
+                    ),
+                    error: (err, _) => _buildErrorPlaceholder('Failed to load stats'),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // ─── EXECUTION VOLUME TRENDS (BAR CHART) ───
+                  _buildChartSection(statsAsync),
+                  const SizedBox(height: 20),
+
+                  // ─── RECENT EXECUTIONS TABLE ───
+                  _buildRecentExecutions(executionsAsync),
+                  const SizedBox(height: 24),
+                ],
               ),
-              const SizedBox(height: 20),
-
-              // ─── EXECUTION VOLUME TRENDS (BAR CHART) ───
-              _buildChartSection(statsAsync),
-              const SizedBox(height: 20),
-
-              // ─── RECENT EXECUTIONS TABLE ───
-              _buildRecentExecutions(executionsAsync),
-              const SizedBox(height: 24),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
