@@ -249,7 +249,7 @@ class _VisualEditorState extends State<VisualEditor>
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: AppTheme.cardSurface,
+        color: AppTheme.cardSurface.withOpacity(0.8),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.glassBorder),
       ),
@@ -663,7 +663,7 @@ class _VisualEditorState extends State<VisualEditor>
         const Color(0xFF569CD6),
         false
       ), // keywords
-      (RegExp(r'"[^"]*"|\'[^\']*\''), const Color(0xFFCE9178), false), // strings
+      (RegExp(r""""[^"]*"|'[^']*'"""), const Color(0xFFCE9178), false), // strings
       (
         RegExp(r'\b(uint\d*|int\d*|bool|string|address|bytes\d*)\b'),
         const Color(0xFF4EC9B0),

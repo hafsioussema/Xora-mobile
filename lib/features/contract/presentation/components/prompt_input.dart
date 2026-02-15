@@ -20,6 +20,7 @@ class PromptInput extends StatefulWidget {
   final AnalysisResponse? analysisResult;
   final bool isAnalyzing;
   final bool isGenerating;
+  final bool isExpertMode;
   
   const PromptInput({
     super.key,
@@ -29,6 +30,7 @@ class PromptInput extends StatefulWidget {
     this.analysisResult,
     this.isAnalyzing = false,
     this.isGenerating = false,
+    this.isExpertMode = true,
   });
 
   @override
@@ -130,9 +132,9 @@ class _PromptInputState extends State<PromptInput> {
           height: 150,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.03),
+            color: AppTheme.cardSurface.withOpacity(0.5),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            border: Border.all(color: AppTheme.glassBorder),
           ),
           child: Column(
             children: [
@@ -494,6 +496,39 @@ class _PromptInputState extends State<PromptInput> {
                     ),
                   )),
                 ],
+
+                // ── Advice Section (blue) ──
+                if (widget.analysisResult!.advice.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Divider(color: Colors.white.withValues(alpha: 0.06)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'ADVICE',
+                    style: TextStyle(
+                      color: Colors.blue.shade300,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...widget.analysisResult!.advice.map((a) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(LucideIcons.info, size: 14, color: Colors.blue.shade300),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            a,
+                            style: TextStyle(color: Colors.blue.shade200, fontSize: 12, height: 1.4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )),
+                ],
               ],
             ),
           ),
@@ -501,10 +536,76 @@ class _PromptInputState extends State<PromptInput> {
         ],
         
         // ── Action buttons ──
-        if (widget.analysisResult != null && widget.analysisResult!.isValid)
-          SizedBox(
+        // Simple mode: direct Generate button (no Analyze step needed)
+        if (!widget.isExpertMode)
+          Container(
             width: double.infinity,
-            child: ElevatedButton.icon(
+            height: 56,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              gradient: widget.isGenerating || _controller.text.isEmpty
+                  ? LinearGradient(colors: [Colors.grey.shade800, Colors.grey.shade900])
+                  : AppTheme.primaryGradient,
+              boxShadow: [
+                if (!widget.isGenerating && _controller.text.isNotEmpty)
+                  BoxShadow(
+                    color: AppTheme.neonCyan.withOpacity(0.3),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+              ],
+            ),
+            child: ElevatedButton(
+              onPressed: widget.isGenerating || _controller.text.isEmpty
+                  ? null
+                  : () => widget.onSubmit(_controller.text),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: widget.isGenerating
+                  ? const SizedBox(
+                      width: 24, height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(LucideIcons.sparkles, size: 20, color: Colors.black),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Generate Contract',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ).animate().fadeIn().slideY(begin: 0.2, end: 0)
+        // Expert mode: Analyze first, then Confirm & Generate
+        else if (widget.analysisResult != null && widget.analysisResult!.isValid)
+          Container(
+            width: double.infinity,
+            height: 56,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              gradient: widget.isGenerating
+                  ? LinearGradient(colors: [Colors.grey.shade800, Colors.grey.shade900])
+                  : AppTheme.primaryGradient,
+              boxShadow: [
+                if (!widget.isGenerating)
+                  BoxShadow(
+                    color: AppTheme.neonCyan.withOpacity(0.3),
+                    blurRadius: 15,
+                    offset: const Offset(0, 4),
+                  ),
+              ],
+            ),
+            child: ElevatedButton(
               onPressed: widget.isGenerating
                   ? null
                   : () => widget.onSubmit(
@@ -513,24 +614,31 @@ class _PromptInputState extends State<PromptInput> {
                           ? _summaryController.text
                           : null,
                     ),
-              icon: widget.isGenerating
-                  ? const SizedBox(
-                      width: 16, height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.neonCyan),
-                    )
-                  : const Icon(LucideIcons.sparkles, size: 16),
-              label: Text(widget.isGenerating ? 'Generating...' : 'Confirm & Generate'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppTheme.neonCyan.withValues(alpha: 0.2),
-                foregroundColor: AppTheme.neonCyan,
-                disabledBackgroundColor: AppTheme.neonCyan.withValues(alpha: 0.1),
-                disabledForegroundColor: AppTheme.neonCyan.withValues(alpha: 0.5),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: AppTheme.neonCyan.withValues(alpha: 0.5)),
-                ),
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
+              child: widget.isGenerating
+                  ? const SizedBox(
+                      width: 24, height: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(LucideIcons.sparkles, size: 20, color: Colors.black),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'Confirm & Generate',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ).animate().fadeIn().slideY(begin: 0.2, end: 0)
         else if (!widget.isAnalyzing)

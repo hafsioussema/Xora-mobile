@@ -5,6 +5,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 import 'package:promptchain_mobile/models/contract_history_model.dart';
+import 'package:promptchain_mobile/widgets/animated_background.dart';
 
 class ContractHistoryScreen extends StatefulWidget {
   const ContractHistoryScreen({super.key});
@@ -164,30 +165,35 @@ class _ContractHistoryScreenState extends State<ContractHistoryScreen> {
           ],
         ),
       ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Stats bar
-            if (_stats != null) _buildStatsBar(),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AnimatedBackground()),
+          SafeArea(
+            child: Column(
+              children: [
+                // Stats bar
+                if (_stats != null) _buildStatsBar(),
 
-            // Search & Filters
-            _buildControls(),
+                // Search & Filters
+                _buildControls(),
 
-            // Contract list
-            Expanded(
-              child: _loading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: AppTheme.neonCyan),
-                    )
-                  : _contracts.isEmpty
-                      ? _buildEmptyState()
-                      : _buildContractList(),
+                // Contract list
+                Expanded(
+                  child: _loading
+                      ? const Center(
+                          child: CircularProgressIndicator(color: AppTheme.neonCyan),
+                        )
+                      : _contracts.isEmpty
+                          ? _buildEmptyState()
+                          : _buildContractList(),
+                ),
+
+                // Pagination
+                if (!_loading && _totalPages > 1) _buildPagination(),
+              ],
             ),
-
-            // Pagination
-            if (!_loading && _totalPages > 1) _buildPagination(),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

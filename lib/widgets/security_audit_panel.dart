@@ -8,6 +8,7 @@ class SecurityAuditPanel extends StatefulWidget {
   final String? contractName;
   final SecurityAuditResult? initialAudit;
   final Function(SecurityAuditResult)? onAuditComplete;
+  final bool isExpertMode;
 
   const SecurityAuditPanel({
     super.key,
@@ -15,6 +16,7 @@ class SecurityAuditPanel extends StatefulWidget {
     this.contractName,
     this.initialAudit,
     this.onAuditComplete,
+    this.isExpertMode = true,
   });
 
   @override
@@ -132,10 +134,13 @@ class _SecurityAuditPanelState extends State<SecurityAuditPanel>
           if (_isAuditing) _buildLoading(),
           if (_audit != null && !_isAuditing) ...[
             _buildScoreSection(),
-            _buildCategoryGrid(),
-            _buildVulnerabilities(),
-            if (_audit!.gasOptimizations.isNotEmpty) _buildGasOptimizations(),
-            if (_audit!.bestPractices.isNotEmpty) _buildBestPractices(),
+            // Expert only details
+            if (widget.isExpertMode) ...[
+              _buildCategoryGrid(),
+              _buildVulnerabilities(),
+              if (_audit!.gasOptimizations.isNotEmpty) _buildGasOptimizations(),
+              if (_audit!.bestPractices.isNotEmpty) _buildBestPractices(),
+            ],
           ],
           if (_audit == null && !_isAuditing) _buildPlaceholder(),
         ],
@@ -330,60 +335,62 @@ class _SecurityAuditPanelState extends State<SecurityAuditPanel>
     final audit = _audit!;
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      child: GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: 1.6,
         children: audit.categories.map((cat) {
-          return SizedBox(
-            width: (MediaQuery.of(context).size.width - 64) / 2 - 4,
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.2),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white.withOpacity(0.06)),
-              ),
-              child: Column(
-                children: [
-                  Text(cat.icon, style: const TextStyle(fontSize: 18)),
-                  const SizedBox(height: 2),
+          return Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white.withOpacity(0.06)),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(cat.icon, style: const TextStyle(fontSize: 18)),
+                const SizedBox(height: 2),
+                Text(
+                  cat.category,
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.5),
+                    fontSize: 10,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: cat.score / 100,
+                    backgroundColor: Colors.white.withOpacity(0.08),
+                    color: _scoreColor(cat.score),
+                    minHeight: 4,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${cat.score}/100',
+                  style: TextStyle(
+                    color: _scoreColor(cat.score),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (cat.findings > 0)
                   Text(
-                    cat.category,
+                    '${cat.findings} finding(s)',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.5),
-                      fontSize: 10,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 4),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: cat.score / 100,
-                      backgroundColor: Colors.white.withOpacity(0.08),
-                      color: _scoreColor(cat.score),
-                      minHeight: 4,
+                      color: Colors.white.withOpacity(0.4),
+                      fontSize: 9,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${cat.score}/100',
-                    style: TextStyle(
-                      color: _scoreColor(cat.score),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (cat.findings > 0)
-                    Text(
-                      '${cat.findings} finding(s)',
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.4),
-                        fontSize: 9,
-                      ),
-                    ),
-                ],
-              ),
+              ],
             ),
           );
         }).toList(),

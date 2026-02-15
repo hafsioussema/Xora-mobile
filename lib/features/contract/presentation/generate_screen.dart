@@ -1,8 +1,11 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:promptchain_mobile/models/analysis_response_model.dart';
 import 'package:promptchain_mobile/models/template.model.dart';
 import 'package:promptchain_mobile/models/code_generation_response.dart';
@@ -25,6 +28,7 @@ import 'components/generation_mode_selector.dart';
 import 'components/advanced_customizer.dart';
 import 'package:promptchain_mobile/widgets/security_audit_panel.dart';
 import 'package:promptchain_mobile/models/security_audit_model.dart';
+import 'package:promptchain_mobile/widgets/animated_background.dart';
 
 class GenerateScreen extends StatefulWidget {
   const GenerateScreen({super.key});
@@ -33,10 +37,12 @@ class GenerateScreen extends StatefulWidget {
   State<GenerateScreen> createState() => _GenerateScreenState();
 }
 
-class _GenerateScreenState extends State<GenerateScreen> {
+class _GenerateScreenState extends State<GenerateScreen>
+    with TickerProviderStateMixin {
   int _currentStep = 0;
   bool _isProcessing = false;
   bool _useAIGeneration = true; // Default: AI mode (matches web)
+  bool _isExpertMode = false; // Simple mode by default (beginner-friendly)
   AnalysisResponse? _analysisData;
   SmartContractTemplate? _selectedTemplate;
   List<String> _foundParameters = [];
@@ -51,6 +57,18 @@ class _GenerateScreenState extends State<GenerateScreen> {
   Map<String, int>? _matchScores;
   SecurityAuditResult? _securityAudit;
 
+  // Animation controllers
+  late AnimationController _pulseController;
+  late AnimationController _shimmerController;
+  int _processingStage = 0;
+  final _processingStages = [
+    '🔍 Analyzing your intent...',
+    '🧠 AI is thinking...',
+    '⚙️ Generating Solidity code...',
+    '🔬 Compiling & verifying...',
+    '✨ Almost there...',
+  ];
+
   // Advanced customization (matches web)
   List<String> _enabledFeatures = [];
   AdvancedFillOptions _advancedOptions = AdvancedFillOptions();
@@ -59,6 +77,38 @@ class _GenerateScreenState extends State<GenerateScreen> {
   final List<String> _steps = ['Intent', 'Template', 'Generate', 'Security', 'Deploy'];
 
   final ApiService _apiService = ApiService();
+
+  @override
+  void initState() {
+    super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1500),
+    )..repeat(reverse: true);
+    _shimmerController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2000),
+    )..repeat();
+    _loadModePreference();
+  }
+
+  Future<void> _loadModePreference() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() => _isExpertMode = prefs.getBool('isExpertMode') ?? false);
+  }
+
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    _shimmerController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggleMode(bool expert) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isExpertMode', expert);
+    setState(() => _isExpertMode = expert);
+  }
 
   // ─── Generation Mode Toggle ───
   void _handleGenerationModeChange(String mode) {
@@ -94,7 +144,7 @@ class _GenerateScreenState extends State<GenerateScreen> {
       if (!mounted) return;
 
       setState(() {
-        _templates = (data as List)
+        _templates = (data is List ? data : [])
             .map((json) => SmartContractTemplate.fromJson(json as Map<String, dynamic>))
             .toList();
         _templatesLoading = false;
@@ -205,10 +255,14 @@ class _GenerateScreenState extends State<GenerateScreen> {
     setState(() {
       _isProcessing = true;
       _currentStep = 1;
+      _processingStage = 0;
       _selectedTemplate = null;
       _generatedCode = null;
       _codeGeneration = null;
     });
+
+    // Cycle through processing stages for visual feedback
+    _startProcessingStages();
 
     try {
       // If user edited the summary, prepend it to the prompt for better context
@@ -230,9 +284,10 @@ class _GenerateScreenState extends State<GenerateScreen> {
           _securityAudit = response.securityAudit;
         }
 
-        if (response.success) {
+        // Always show code result (matches web behavior)
+        if (response.codeGeneration.code.isNotEmpty) {
           _selectedTemplate = _buildSyntheticTemplate(response);
-          _currentStep = 3; // Jump to code review (matches web)
+          _currentStep = 3; // Show code review (matches web)
         } else {
           _currentStep = 2;
         }
@@ -252,9 +307,12 @@ class _GenerateScreenState extends State<GenerateScreen> {
       } else {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('❌ Generation failed after multiple attempts'),
-            backgroundColor: Colors.red,
+          SnackBar(
+            content: Text(
+              '⚠️ Code generated but has compilation issues (${response.codeGeneration.totalIterations} iterations). You can edit it manually.',
+            ),
+            backgroundColor: Colors.orange.shade800,
+            duration: const Duration(seconds: 5),
           ),
         );
       }
@@ -478,34 +536,64 @@ Output ONLY valid JSON, NO additional text.''';
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            const Icon(LucideIcons.zap, color: AppTheme.neonCyan, size: 20),
-            const SizedBox(width: 8),
-            RichText(
-              text: TextSpan(
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'SpaceGrotesk',
+    return Stack(
+      children: [
+        // ─── Global Animated Background ───
+        const Positioned.fill(child: AnimatedBackground()),
+        
+        // ─── Main Content ───
+        Scaffold(
+          backgroundColor: Colors.transparent, // Reveal background
+          appBar: AppBar(
+            backgroundColor: Colors.transparent, // Glass effect
+            elevation: 0,
+            title: Row(
+              children: [
+                const Icon(LucideIcons.zap, color: AppTheme.neonCyan, size: 20),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: RichText(
+                      text: TextSpan(
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              fontFamily: 'SpaceGrotesk',
+                            ),
+                        children: const [
+                          TextSpan(text: 'Prompt'),
+                          TextSpan(text: 'Chain', style: TextStyle(color: AppTheme.neonCyan)),
+                        ],
+                      ),
                     ),
-                children: const [
-                  TextSpan(text: 'Prompt'),
-                  TextSpan(text: 'Chain', style: TextStyle(color: AppTheme.neonCyan)),
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
-        actions: [
-          IconButton(icon: const Icon(LucideIcons.menu), onPressed: () {}),
-        ],
-      ),
+            actions: [
+              // ── Mode Toggle: Simple / Expert ──
+              Container(
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildModeTab('⚡', 'Simple', !_isExpertMode, () => _toggleMode(false)),
+                    _buildModeTab('🔧', 'Expert', _isExpertMode, () => _toggleMode(true)),
+                  ],
+                ),
+              ),
+              IconButton(icon: const Icon(LucideIcons.menu), onPressed: () {}),
+            ],
+          ),
       body: SafeArea(
         child: Column(
           children: [
-            _buildPipelineStepper(),
+            if (_isExpertMode || _currentStep > 0) _buildPipelineStepper(),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(16.0),
@@ -514,21 +602,23 @@ Output ONLY valid JSON, NO additional text.''';
                   children: [
                     // ── Step 0: Configuration & Prompt ──
                     if (_currentStep == 0) ...[
-                      // Generation Mode Toggle (AI vs Template)
-                      GenerationModeSelector(
-                        mode: _useAIGeneration ? 'ai' : 'template',
-                        onChanged: _handleGenerationModeChange,
-                      ).animate().fadeIn().slideY(begin: 0.1),
-                      const SizedBox(height: 16),
+                      // Expert-only: Generation Mode Toggle
+                      if (_isExpertMode) ...[
+                        GenerationModeSelector(
+                          mode: _useAIGeneration ? 'ai' : 'template',
+                          onChanged: _handleGenerationModeChange,
+                        ).animate().fadeIn().slideY(begin: 0.1),
+                        const SizedBox(height: 16),
+                      ],
 
-                      // AI Model Config (AI mode only)
-                      if (_useAIGeneration) ...[
+                      // Expert-only: AI Model Config
+                      if (_isExpertMode && _useAIGeneration) ...[
                         const AIModelConfig().animate().fadeIn().slideY(begin: 0.1, delay: 100.ms),
                         const SizedBox(height: 16),
                       ],
 
-                      // Template Selector (Template mode only — dynamic from API)
-                      if (!_useAIGeneration) ...[
+                      // Expert-only: Template Selector
+                      if (_isExpertMode && !_useAIGeneration) ...[
                         TemplateSelector(
                           templates: _templates,
                           selectedId: _selectedTemplateId,
@@ -546,21 +636,32 @@ Output ONLY valid JSON, NO additional text.''';
                         const SizedBox(height: 16),
                       ],
 
-                      const RolesManager().animate().fadeIn().slideY(begin: 0.1, delay: 200.ms),
-                      const SizedBox(height: 16),
+                      // Expert-only: Roles Manager
+                      if (_isExpertMode) ...[
+                        const RolesManager().animate().fadeIn().slideY(begin: 0.1, delay: 200.ms),
+                        const SizedBox(height: 16),
+                      ],
 
                       PromptInput(
-                        onSubmit: _handlePromptSubmit,
-                        onAnalyze: _handleAnalyze,
-                        onReanalyze: _handleReanalyze,
-                        analysisResult: _analysisData,
+                        onSubmit: _isExpertMode
+                            ? _handlePromptSubmit
+                            : (prompt, {modifiedSummary}) => _handleAIGeneration(prompt, modifiedSummary: modifiedSummary),
+                        onAnalyze: _isExpertMode ? _handleAnalyze : null,
+                        onReanalyze: _isExpertMode ? _handleReanalyze : null,
+                        analysisResult: _isExpertMode ? _analysisData : null,
                         isAnalyzing: _isProcessing && _analysisData == null,
-                        isGenerating: _isProcessing && _analysisData != null,
-                      ).animate().fadeIn().slideY(begin: 0.1, delay: 300.ms),
+                        isGenerating: _isProcessing && (_isExpertMode ? _analysisData != null : true),
+                        isExpertMode: _isExpertMode,
+                      ).animate().fadeIn().slideY(begin: 0.1, delay: _isExpertMode ? 300.ms : 100.ms),
                     ],
 
-                    // ── Processing indicator ──
-                    if (_currentStep > 0) ...[
+                    // ── AI Progress Overlay (Simple Mode) ──
+                    if (_isProcessing && !_isExpertMode && _currentStep > 0) ...[
+                      _buildAIProgressOverlay(),
+                    ],
+
+                    // ── Processing indicator (expert only) ──
+                    if (_currentStep > 0 && _isExpertMode) ...[
                       AgentOrchestrator(isActive: _isProcessing),
                     ],
 
@@ -619,6 +720,9 @@ Output ONLY valid JSON, NO additional text.''';
                         contractName: _selectedTemplate?.name,
                         onCodeChanged: (code) => setState(() => _generatedCode = code),
                       ).animate().fadeIn(),
+
+                      // Success Celebration Card
+                      if (!_isProcessing) _buildSuccessCard(),
                     ],
 
                     // ── Step 2: Advance to Security ──
@@ -649,23 +753,28 @@ Output ONLY valid JSON, NO additional text.''';
                     if (_currentStep >= 3) ...[
                       const SizedBox(height: 20),
 
-                      // AI Generation Info Card
-                      if (_codeGeneration != null) ...[
+                      // AI Generation Info Card (expert only)
+                      if (_codeGeneration != null && _isExpertMode) ...[
                         _buildAIGenerationInfoCard(),
                         const SizedBox(height: 16),
                       ],
 
-                      ReliabilityScore(score: _currentStep >= 4 ? 96 : 45).animate().fadeIn(),
-                      const SizedBox(height: 12),
-                      SecurityGates(passedGates: _currentStep >= 4 ? 6 : 2).animate().fadeIn(),
-                      const SizedBox(height: 12),
-                      OptimizerPanel(
-                        code: _generatedCode,
-                        onCodeOptimized: (optimizedCode) {
-                          setState(() => _generatedCode = optimizedCode);
-                        },
-                      ).animate().fadeIn(),
-                      const SizedBox(height: 12),
+                      // Expert-only panels
+                      if (_isExpertMode) ...[
+                        ReliabilityScore(score: _currentStep >= 4 ? 96 : 45).animate().fadeIn(),
+                        const SizedBox(height: 12),
+                        SecurityGates(passedGates: _currentStep >= 4 ? 6 : 2).animate().fadeIn(),
+                        const SizedBox(height: 12),
+                        OptimizerPanel(
+                          code: _generatedCode,
+                          onCodeOptimized: (optimizedCode) {
+                            setState(() => _generatedCode = optimizedCode);
+                          },
+                        ).animate().fadeIn(),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // Security Audit (both modes — simplified in Simple)
                       SecurityAuditPanel(
                         code: _generatedCode,
                         contractName: _selectedTemplate?.name,
@@ -673,31 +782,22 @@ Output ONLY valid JSON, NO additional text.''';
                         onAuditComplete: (result) {
                           setState(() => _securityAudit = result);
                         },
+                        isExpertMode: _isExpertMode,
                       ).animate().fadeIn(),
-                      const SizedBox(height: 12),
-                      SimulationPanel(
-                        code: _generatedCode,
-                        contractName: _selectedTemplate?.name,
-                      ).animate().fadeIn(),
+
+                      // Expert-only: Simulation panel
+                      if (_isExpertMode) ...[
+                        const SizedBox(height: 12),
+                        SimulationPanel(
+                          code: _generatedCode,
+                          contractName: _selectedTemplate?.name,
+                        ).animate().fadeIn(),
+                      ],
                     ],
 
                     // ── Step 4: Deploy ──
                     if (_currentStep >= 4) ...[
-                      const SizedBox(height: 30),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: () {},
-                          icon: const Icon(LucideIcons.rocket),
-                          label: const Text('Deploy to Hedera'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppTheme.neonCyan,
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            textStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                          ),
-                        ),
-                      ).animate().fadeIn().scale(),
+                      _buildPremiumDeployButton(),
                     ],
 
                     const SizedBox(height: 40),
@@ -708,6 +808,8 @@ Output ONLY valid JSON, NO additional text.''';
           ],
         ),
       ),
+    ),
+      ],
     );
   }
 
@@ -813,57 +915,156 @@ Output ONLY valid JSON, NO additional text.''';
     );
   }
 
+  Widget _buildModeTab(String icon, String label, bool isActive, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: 300.ms,
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: isActive ? AppTheme.neonCyan.withValues(alpha: 0.15) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: isActive
+              ? Border.all(color: AppTheme.neonCyan.withValues(alpha: 0.5))
+              : Border.all(color: Colors.transparent),
+          boxShadow: [
+            BoxShadow(
+              color: isActive
+                  ? AppTheme.neonCyan.withValues(alpha: 0.2)
+                  : Colors.transparent,
+              blurRadius: isActive ? 12 : 0,
+              spreadRadius: isActive ? 1 : 0,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(icon, style: const TextStyle(fontSize: 14)), // Slightly larger icon
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: isActive ? AppTheme.neonCyan : Colors.white54,
+                fontSize: 12,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── Enhanced Pipeline Stepper ───
   Widget _buildPipelineStepper() {
     return Container(
-      height: 50,
+      height: 56,
       width: double.infinity,
-      padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
-      color: Colors.black.withValues(alpha: 0.2),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _steps.length,
-        separatorBuilder: (_, __) => Container(
-          width: 20,
-          alignment: Alignment.center,
-          child: Container(height: 1, color: Colors.white24),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.3),
+        border: Border(
+          bottom: BorderSide(
+            color: AppTheme.neonCyan.withValues(alpha: 0.1),
+          ),
         ),
+      ),
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        itemCount: _steps.length * 2 - 1, // steps + connectors
         itemBuilder: (context, index) {
-          final isCompleted = index < _currentStep;
-          final isCurrent = index == _currentStep;
+          // Connector line
+          if (index.isOdd) {
+            final stepIndex = index ~/ 2;
+            final isCompleted = stepIndex < _currentStep;
+            return Container(
+              width: 28,
+              alignment: Alignment.center,
+              child: AnimatedContainer(
+                duration: 500.ms,
+                height: 2,
+                width: 28,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(1),
+                  gradient: isCompleted
+                      ? const LinearGradient(
+                          colors: [AppTheme.neonCyan, AppTheme.neonPurple],
+                        )
+                      : null,
+                  color: isCompleted ? null : Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+            );
+          }
+
+          // Step indicator
+          final stepIndex = index ~/ 2;
+          final isCompleted = stepIndex < _currentStep;
+          final isCurrent = stepIndex == _currentStep;
+
           return GestureDetector(
-            onTap: isCompleted ? () => setState(() => _currentStep = index) : null,
+            onTap: isCompleted ? () => setState(() => _currentStep = stepIndex) : null,
             child: Row(
               children: [
-                Container(
-                  width: 24,
-                  height: 24,
+                AnimatedContainer(
+                  duration: 400.ms,
+                  curve: Curves.easeOutCubic,
+                  width: 28,
+                  height: 28,
                   decoration: BoxDecoration(
-                    color: isCompleted || isCurrent ? AppTheme.neonCyan : Colors.transparent,
                     shape: BoxShape.circle,
+                    gradient: (isCompleted || isCurrent)
+                        ? const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [AppTheme.neonCyan, AppTheme.neonPurple],
+                          )
+                        : null,
+                    color: (isCompleted || isCurrent) ? null : Colors.white.withValues(alpha: 0.05),
                     border: Border.all(
-                      color: isCompleted || isCurrent ? AppTheme.neonCyan : Colors.white24,
+                      color: (isCompleted || isCurrent)
+                          ? Colors.transparent
+                          : Colors.white.withValues(alpha: 0.15),
+                      width: 1.5,
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isCurrent
+                            ? AppTheme.neonCyan.withValues(alpha: 0.4)
+                            : Colors.transparent,
+                        blurRadius: isCurrent ? 12 : 0,
+                        spreadRadius: isCurrent ? 1 : 0,
+                      ),
+                    ],
                   ),
                   child: isCompleted
-                      ? const Icon(Icons.check, size: 14, color: Colors.black)
+                      ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
                       : Center(
                           child: Text(
-                            '${index + 1}',
+                            '${stepIndex + 1}',
                             style: TextStyle(
                               fontSize: 10,
-                              color: isCurrent ? Colors.black : Colors.white54,
+                              color: isCurrent ? Colors.white : Colors.white38,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                         ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Text(
-                  _steps[index],
+                  _steps[stepIndex],
                   style: TextStyle(
-                    color: isCompleted || isCurrent ? Colors.white : Colors.white54,
-                    fontSize: 12,
-                    fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                    color: isCompleted
+                        ? AppTheme.neonCyan
+                        : isCurrent
+                            ? Colors.white
+                            : Colors.white38,
+                    fontSize: 11,
+                    fontWeight: isCurrent ? FontWeight.bold : FontWeight.w500,
+                    letterSpacing: 0.3,
                   ),
                 ),
               ],
@@ -871,6 +1072,424 @@ Output ONLY valid JSON, NO additional text.''';
           );
         },
       ),
+    );
+  }
+
+  // ─── Processing Stage Timer ───
+  void _startProcessingStages() {
+    Future.doWhile(() async {
+      await Future.delayed(const Duration(milliseconds: 2500));
+      if (!mounted || !_isProcessing) return false;
+      setState(() {
+        _processingStage = (_processingStage + 1) % _processingStages.length;
+      });
+      return _isProcessing;
+    });
+  }
+
+  // ─── Enhancement 1: Animated AI Progress Overlay ───
+  Widget _buildAIProgressOverlay() {
+    return SizedBox(
+      width: double.infinity,
+      child: AnimatedBuilder(
+        animation: _pulseController,
+        builder: (context, child) {
+          final pulse = _pulseController.value;
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 60, horizontal: 24),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppTheme.neonCyan.withValues(alpha: 0.03 + pulse * 0.04),
+                  AppTheme.neonPurple.withValues(alpha: 0.03 + pulse * 0.04),
+                ],
+              ),
+              border: Border.all(
+                color: AppTheme.neonCyan.withValues(alpha: 0.1 + pulse * 0.1),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // Pulsing AI Ring
+                SizedBox(
+                  width: 100,
+                  height: 100,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // Outer glow ring
+                      Container(
+                        width: 90 + pulse * 10,
+                        height: 90 + pulse * 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: AppTheme.neonCyan.withValues(alpha: 0.15 + pulse * 0.15),
+                            width: 2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppTheme.neonCyan.withValues(alpha: 0.1 + pulse * 0.15),
+                              blurRadius: 20 + pulse * 10,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Inner gradient ring
+                      SizedBox(
+                        width: 64,
+                        height: 64,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3,
+                          valueColor: AlwaysStoppedAnimation(
+                            Color.lerp(AppTheme.neonCyan, AppTheme.neonPurple, pulse)!,
+                          ),
+                        ),
+                      ),
+                      // Center icon
+                      Icon(
+                        LucideIcons.sparkles,
+                        color: AppTheme.neonCyan.withValues(alpha: 0.7 + pulse * 0.3),
+                        size: 26,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 32),
+                // Animated status text
+                AnimatedSwitcher(
+                  duration: 400.ms,
+                  transitionBuilder: (child, animation) {
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, 0.3),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Text(
+                    _processingStages[_processingStage],
+                    key: ValueKey(_processingStage),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'This usually takes 15-30 seconds',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.4),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ─── Enhancement 2: Success Celebration Card ───
+  Widget _buildSuccessCard() {
+    if (_codeGeneration == null || !_codeGeneration!.success) return const SizedBox.shrink();
+    final cg = _codeGeneration!;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppTheme.neonGreen.withValues(alpha: 0.08),
+            AppTheme.neonCyan.withValues(alpha: 0.05),
+          ],
+        ),
+        border: Border.all(
+          color: AppTheme.neonGreen.withValues(alpha: 0.25),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.neonGreen.withValues(alpha: 0.05),
+            blurRadius: 20,
+            spreadRadius: 2,
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          // Header with animated check
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    colors: [AppTheme.neonGreen, AppTheme.neonCyan],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.neonGreen.withValues(alpha: 0.3),
+                      blurRadius: 12,
+                    ),
+                  ],
+                ),
+                child: const Icon(Icons.check_rounded, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Contract Ready! 🎉',
+                      style: TextStyle(
+                        color: AppTheme.neonGreen,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      'Your smart contract has been generated and compiled',
+                      style: TextStyle(color: Colors.white54, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // Stats Row
+          Row(
+            children: [
+              _buildStatChip(
+                Icons.loop_rounded,
+                '${cg.codeGeneration.totalIterations}',
+                'Iterations',
+                AppTheme.neonCyan,
+              ),
+              const SizedBox(width: 8),
+              _buildStatChip(
+                Icons.timer_outlined,
+                '${(cg.totalTime / 1000).toStringAsFixed(1)}s',
+                'Time',
+                AppTheme.neonPurple,
+              ),
+              const SizedBox(width: 8),
+              _buildStatChip(
+                Icons.code_rounded,
+                '${_generatedCode?.split('\n').length ?? 0}',
+                'Lines',
+                AppTheme.neonGreen,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          // Quick Actions
+          Row(
+            children: [
+              Expanded(
+                child: _buildQuickActionBtn(
+                  Icons.copy_rounded,
+                  'Copy Code',
+                  () {
+                    if (_generatedCode != null) {
+                      Clipboard.setData(ClipboardData(text: _generatedCode!));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Code copied!'), backgroundColor: Colors.green),
+                      );
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildQuickActionBtn(
+                  Icons.shield_outlined,
+                  'Audit',
+                  () => setState(() => _currentStep = 3),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildQuickActionBtn(
+                  Icons.rocket_launch_outlined,
+                  'Deploy',
+                  () => setState(() => _currentStep = 4),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.2, end: 0);
+  }
+
+  Widget _buildStatChip(IconData icon, String value, String label, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: color.withValues(alpha: 0.15)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 16, color: color),
+            const SizedBox(height: 4),
+            Text(
+              value,
+              style: TextStyle(
+                color: color,
+                fontSize: 15,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.4),
+                fontSize: 10,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickActionBtn(IconData icon, String label, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, size: 16, color: AppTheme.neonCyan),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── Enhancement 3: Premium Deploy Button ───
+  Widget _buildPremiumDeployButton() {
+    return AnimatedBuilder(
+      animation: _shimmerController,
+      builder: (context, child) {
+        final shimmer = _shimmerController.value;
+        return Container(
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 30),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.neonCyan.withValues(alpha: 0.2 + sin(shimmer * pi * 2) * 0.1),
+                blurRadius: 20,
+                spreadRadius: 1,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () {},
+              borderRadius: BorderRadius.circular(14),
+              child: Ink(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: LinearGradient(
+                    begin: Alignment(-1.0 + shimmer * 3, 0),
+                    end: Alignment(-0.5 + shimmer * 3, 0),
+                    colors: const [
+                      AppTheme.neonCyan,
+                      Color(0xFF6D28D9),
+                      AppTheme.neonCyan,
+                    ],
+                    stops: const [0.0, 0.5, 1.0],
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        LucideIcons.rocket,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      const Text(
+                        'Deploy to Hedera',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ).animate().fadeIn(duration: 600.ms).scale(begin: const Offset(0.95, 0.95));
+  }
+
+  // ─── Enhancement 5: Glassmorphism Card Wrapper ───
+  Widget _glassCard({required Widget child, EdgeInsets? margin, EdgeInsets? padding}) {
+    return Container(
+      margin: margin ?? const EdgeInsets.only(bottom: 16),
+      padding: padding ?? const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
     );
   }
 }
