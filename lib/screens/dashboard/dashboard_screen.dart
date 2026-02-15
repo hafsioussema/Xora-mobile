@@ -8,6 +8,7 @@ import '../../widgets/link_wallet_button.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/animated_background.dart';
 import '../../theme/app_theme.dart';
+import '../../features/workflows/screens/workflows_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -27,6 +28,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   final List<Map<String, dynamic>> _allActions = [
     // AI HUB
+    {'title': 'My Workflows', 'desc': 'Manage your AI automations', 'icon': Icons.account_tree, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Smart Generator', 'desc': 'Generate secure contracts with AI', 'icon': Icons.description, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Trading Assistant', 'desc': 'AI-powered signals & bots', 'icon': Icons.trending_up, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'NFT Generator', 'desc': 'Create unique NFT artwork', 'icon': Icons.palette, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'beta'},
@@ -429,6 +431,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onTap: () {
             if (action['title'] == 'Smart Generator') {
               Navigator.pushNamed(context, '/smart-contract');
+            } else if (action['title'] == 'My Workflows') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const WorkflowsScreen()),
+              );
             }
           },
           child: GlassCard(

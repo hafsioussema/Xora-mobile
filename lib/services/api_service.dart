@@ -231,6 +231,59 @@ class ApiService {
     }
   }
 
+  // ========== GENERIC REST METHODS ==========
+
+  /// Effectuer une requête GET générique
+  Future<Response> get(String path,
+      {Map<String, dynamic>? queryParameters}) async {
+    try {
+      return await _dio.get(path, queryParameters: queryParameters);
+    } on DioException catch (e) {
+      _logger.e('GET request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Effectuer une requête POST générique
+  Future<Response> post(String path, {dynamic data}) async {
+    try {
+      return await _dio.post(path, data: data);
+    } on DioException catch (e) {
+      _logger.e('POST request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Effectuer une requête PUT générique
+  Future<Response> put(String path, {dynamic data}) async {
+    try {
+      return await _dio.put(path, data: data);
+    } on DioException catch (e) {
+      _logger.e('PUT request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Effectuer une requête PATCH générique
+  Future<Response> patch(String path, {dynamic data}) async {
+    try {
+      return await _dio.patch(path, data: data);
+    } on DioException catch (e) {
+      _logger.e('PATCH request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Effectuer une requête DELETE générique
+  Future<Response> delete(String path, {dynamic data}) async {
+    try {
+      return await _dio.delete(path, data: data);
+    } on DioException catch (e) {
+      _logger.e('DELETE request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== HELPERS ==========
 
   Future<String?> _getAccessToken() async {
