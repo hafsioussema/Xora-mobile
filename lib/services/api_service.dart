@@ -247,6 +247,19 @@ class ApiService {
     }
   }
 
+  // ========== GENERIC REST METHODS ==========
+
+  /// Effectuer une requête GET générique
+  Future<Response> get(String path,
+      {Map<String, dynamic>? queryParameters}) async {
+    try {
+      return await _dio.get(path, queryParameters: queryParameters);
+    } on DioException catch (e) {
+      _logger.e('GET request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== AI CODE GENERATION (Phase 3) ==========
 
   /// Generate smart contract using AI — end-to-end pipeline
@@ -273,6 +286,16 @@ class ApiService {
     }
   }
 
+  /// Effectuer une requête POST générique
+  Future<Response> post(String path, {dynamic data}) async {
+    try {
+      return await _dio.post(path, data: data);
+    } on DioException catch (e) {
+      _logger.e('POST request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== TEMPLATES ==========
 
   /// Get all templates
@@ -286,6 +309,16 @@ class ApiService {
     }
   }
 
+  /// Effectuer une requête PUT générique
+  Future<Response> put(String path, {dynamic data}) async {
+    try {
+      return await _dio.put(path, data: data);
+    } on DioException catch (e) {
+      _logger.e('PUT request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   /// Get template by ID
   Future<Map<String, dynamic>> getTemplateById(String id) async {
     try {
@@ -293,6 +326,16 @@ class ApiService {
       return response.data;
     } on DioException catch (e) {
       _logger.e('Get template by id error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Effectuer une requête PATCH générique
+  Future<Response> patch(String path, {dynamic data}) async {
+    try {
+      return await _dio.patch(path, data: data);
+    } on DioException catch (e) {
+      _logger.e('PATCH request error: ${e.message}');
       throw _handleError(e);
     }
   }
@@ -350,6 +393,16 @@ class ApiService {
       return response.data;
     } on DioException catch (e) {
       _logger.e('Fill template advanced error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Effectuer une requête DELETE générique
+  Future<Response> delete(String path, {dynamic data}) async {
+    try {
+      return await _dio.delete(path, data: data);
+    } on DioException catch (e) {
+      _logger.e('DELETE request error: ${e.message}');
       throw _handleError(e);
     }
   }
