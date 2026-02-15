@@ -606,7 +606,8 @@ class _ConnectButton extends StatelessWidget {
       onTap: isConnected ? null : onTap, // Disable tap if already connected
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
         decoration: BoxDecoration(
           color: isConnected ? AppTheme.neonGreen.withOpacity(0.15) : AppTheme.glassBg,
           borderRadius: BorderRadius.circular(12),
@@ -615,6 +616,7 @@ class _ConnectButton extends StatelessWidget {
           ),
         ),
         child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
