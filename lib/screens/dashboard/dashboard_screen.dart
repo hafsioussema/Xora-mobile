@@ -28,6 +28,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final List<Map<String, dynamic>> _allActions = [
     // AI HUB
     {'title': 'Smart Generator', 'desc': 'Generate secure contracts with AI', 'icon': Icons.description, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
+    {'title': 'Contract History', 'desc': 'Browse & manage generated contracts', 'icon': Icons.history, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Trading Assistant', 'desc': 'AI-powered signals & bots', 'icon': Icons.trending_up, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'NFT Generator', 'desc': 'Create unique NFT artwork', 'icon': Icons.palette, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'beta'},
     {'title': 'AI News Bot', 'desc': 'Real-time blockchain summaries', 'icon': Icons.newspaper, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'live'},
@@ -421,6 +422,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onTap: () {
             if (action['title'] == 'Smart Generator') {
               Navigator.pushNamed(context, '/smart-contract');
+            } else if (action['title'] == 'Contract History') {
+              Navigator.pushNamed(context, '/history');
             }
           },
           child: GlassCard(

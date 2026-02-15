@@ -9,6 +9,7 @@ import 'screens/auth/register_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
 import 'theme/app_theme.dart';
 import 'features/contract/presentation/generate_screen.dart';
+import 'screens/history/contract_history_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -72,6 +73,7 @@ class MyApp extends StatelessWidget {
         ),
         '/register': (context) => const RegisterScreen(),
         '/smart-contract': (context) => const GenerateScreen(),
+        '/history': (context) => const ContractHistoryScreen(),
       },
     );
   }

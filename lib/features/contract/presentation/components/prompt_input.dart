@@ -14,11 +14,12 @@ const _suggestions = [
 ];
 
 class PromptInput extends StatefulWidget {
-  final Function(String) onSubmit;
+  final Function(String prompt, {String? modifiedSummary}) onSubmit;
   final Function(String)? onAnalyze;
   final Function(String, String)? onReanalyze;
   final AnalysisResponse? analysisResult;
   final bool isAnalyzing;
+  final bool isGenerating;
   
   const PromptInput({
     super.key,
@@ -27,6 +28,7 @@ class PromptInput extends StatefulWidget {
     this.onReanalyze,
     this.analysisResult,
     this.isAnalyzing = false,
+    this.isGenerating = false,
   });
 
   @override
@@ -140,6 +142,7 @@ class _PromptInputState extends State<PromptInput> {
                   controller: _controller,
                   maxLines: null,
                   maxLength: 500,
+                  enabled: !widget.isAnalyzing && !widget.isGenerating,
                   style: const TextStyle(color: Colors.white),
                   decoration: const InputDecoration(
                     hintText: 'Describe your smart contract (e.g. Create a DAO token...)',
@@ -210,6 +213,48 @@ class _PromptInputState extends State<PromptInput> {
         
         // ── Analysis result with editable summary ──
         if (widget.analysisResult != null) ...[
+          // ── Clarification Box ──
+          if (widget.analysisResult!.clarification != null && 
+              widget.analysisResult!.clarification!.isNotEmpty &&
+              widget.analysisResult!.clarification != 'null') ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: widget.analysisResult!.isValid
+                    ? Colors.blue.withValues(alpha: 0.08)
+                    : Colors.amber.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: widget.analysisResult!.isValid
+                      ? Colors.blue.withValues(alpha: 0.2)
+                      : Colors.amber.withValues(alpha: 0.2),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    LucideIcons.alertCircle, size: 16,
+                    color: widget.analysisResult!.isValid ? Colors.blue.shade300 : Colors.amber.shade300,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.analysisResult!.clarification!,
+                      style: TextStyle(
+                        color: widget.analysisResult!.isValid 
+                            ? Colors.blue.shade200 
+                            : Colors.amber.shade200,
+                        fontSize: 13, height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ).animate().fadeIn(),
+            const SizedBox(height: 12),
+          ],
+
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -383,6 +428,72 @@ class _PromptInputState extends State<PromptInput> {
                     }).toList(),
                   ),
                 ],
+
+                // ── Suggestions Section (green) ──
+                if (widget.analysisResult!.suggestions.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Divider(color: Colors.white.withValues(alpha: 0.06)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'SUGGESTIONS',
+                    style: TextStyle(
+                      color: Colors.green.shade300,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...widget.analysisResult!.suggestions.map((s) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(LucideIcons.lightbulb, size: 14, color: Colors.green.shade300),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            s,
+                            style: TextStyle(color: Colors.green.shade200, fontSize: 12, height: 1.4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )),
+                ],
+
+                // ── Risks Section (red) ──
+                if (widget.analysisResult!.risks.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Divider(color: Colors.white.withValues(alpha: 0.06)),
+                  const SizedBox(height: 8),
+                  Text(
+                    'POTENTIAL RISKS',
+                    style: TextStyle(
+                      color: Colors.red.shade300,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...widget.analysisResult!.risks.map((r) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(LucideIcons.shieldAlert, size: 14, color: Colors.red.shade300),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            r,
+                            style: TextStyle(color: Colors.red.shade200, fontSize: 12, height: 1.4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )),
+                ],
               ],
             ),
           ),
@@ -390,16 +501,30 @@ class _PromptInputState extends State<PromptInput> {
         ],
         
         // ── Action buttons ──
-        if (widget.analysisResult != null)
+        if (widget.analysisResult != null && widget.analysisResult!.isValid)
           SizedBox(
             width: double.infinity,
             child: ElevatedButton.icon(
-              onPressed: () => widget.onSubmit(_controller.text),
-              icon: const Icon(LucideIcons.sparkles, size: 16),
-              label: const Text('Confirm & Generate'),
+              onPressed: widget.isGenerating
+                  ? null
+                  : () => widget.onSubmit(
+                      _controller.text,
+                      modifiedSummary: _summaryController.text != widget.analysisResult!.summary
+                          ? _summaryController.text
+                          : null,
+                    ),
+              icon: widget.isGenerating
+                  ? const SizedBox(
+                      width: 16, height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.neonCyan),
+                    )
+                  : const Icon(LucideIcons.sparkles, size: 16),
+              label: Text(widget.isGenerating ? 'Generating...' : 'Confirm & Generate'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.neonCyan.withValues(alpha: 0.2),
                 foregroundColor: AppTheme.neonCyan,
+                disabledBackgroundColor: AppTheme.neonCyan.withValues(alpha: 0.1),
+                disabledForegroundColor: AppTheme.neonCyan.withValues(alpha: 0.5),
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),

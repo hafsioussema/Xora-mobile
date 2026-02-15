@@ -15,6 +15,12 @@ AnalysisResponse _$AnalysisResponseFromJson(Map<String, dynamic> json) =>
           (json['features'] as List<dynamic>).map((e) => e as String).toList(),
       parameters: json['parameters'] as Map<String, dynamic>,
       risks: (json['risks'] as List<dynamic>).map((e) => e as String).toList(),
+      suggestions: (json['suggestions'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      isValid: json['isValid'] as bool? ?? true,
+      clarification: json['clarification'] as String?,
     );
 
 Map<String, dynamic> _$AnalysisResponseToJson(AnalysisResponse instance) =>
@@ -25,4 +31,7 @@ Map<String, dynamic> _$AnalysisResponseToJson(AnalysisResponse instance) =>
       'features': instance.features,
       'parameters': instance.parameters,
       'risks': instance.risks,
+      'suggestions': instance.suggestions,
+      'isValid': instance.isValid,
+      'clarification': instance.clarification,
     };

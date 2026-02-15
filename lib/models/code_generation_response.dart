@@ -1,4 +1,5 @@
 import 'analysis_response_model.dart';
+import 'security_audit_model.dart';
 
 /// Blueprint from AI code generation
 class ContractBlueprint {
@@ -139,6 +140,7 @@ class CodeGenerationResponse {
   final bool success;
   final int totalTime;
   final String message;
+  final SecurityAuditResult? securityAudit;
 
   CodeGenerationResponse({
     required this.analysis,
@@ -146,6 +148,7 @@ class CodeGenerationResponse {
     required this.success,
     required this.totalTime,
     required this.message,
+    this.securityAudit,
   });
 
   factory CodeGenerationResponse.fromJson(Map<String, dynamic> json) {
@@ -159,6 +162,9 @@ class CodeGenerationResponse {
       success: json['success'] as bool? ?? false,
       totalTime: json['totalTime'] as int? ?? 0,
       message: json['message'] as String? ?? '',
+      securityAudit: json['securityAudit'] != null
+          ? SecurityAuditResult.fromJson(json['securityAudit'] as Map<String, dynamic>)
+          : null,
     );
   }
 }

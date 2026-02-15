@@ -360,6 +360,129 @@ class ApiService {
     return await _storageService.getAccessToken();
   }
 
+  // ── Contract History ──
+
+  /// List all contracts (paginated)
+  Future<Map<String, dynamic>> getContracts({int limit = 20, int skip = 0}) async {
+    try {
+      final response = await _dio.get(
+        '/contracts',
+        queryParameters: {'limit': limit, 'skip': skip},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Get a single contract by ID
+  Future<Map<String, dynamic>> getContractById(String contractId) async {
+    try {
+      final response = await _dio.get('/contracts/$contractId');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Search contracts
+  Future<List<dynamic>> searchContracts(String query, {String? status}) async {
+    try {
+      final response = await _dio.post('/contracts/search', data: {
+        'query': query,
+        if (status != null) 'status': status,
+      });
+      return response.data as List<dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Delete a contract
+  Future<void> deleteContract(String contractId) async {
+    try {
+      await _dio.post('/contracts/$contractId/delete');
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Get contract stats
+  Future<Map<String, dynamic>> getContractStats() async {
+    try {
+      final response = await _dio.get('/contracts/stats');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // ====== SECURITY AUDIT ======
+
+  /// Run a security audit on Solidity code
+  Future<Map<String, dynamic>> auditContract(String code, {String? contractName}) async {
+    try {
+      final response = await _dio.post(
+        '/security-audit/audit',
+        data: {
+          'code': code,
+          if (contractName != null) 'contractName': contractName,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // ====== VISUAL EDITOR ======
+
+  /// Parse Solidity code structure (functions, variables, events, etc.)
+  Future<Map<String, dynamic>> parseStructure(String code) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/parse-structure',
+        data: {'code': code},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// AI-assisted code editing
+  Future<Map<String, dynamic>> aiEdit(String code, String instruction, {String? selection}) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/ai-edit',
+        data: {
+          'code': code,
+          'instruction': instruction,
+          if (selection != null) 'selection': selection,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Quick compile check
+  Future<Map<String, dynamic>> compileCheck(String code) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/compile-check',
+        data: {'code': code},
+        options: Options(receiveTimeout: const Duration(seconds: 60)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
   Exception _handleError(DioException error) {
     if (error.response != null) {
       final message =

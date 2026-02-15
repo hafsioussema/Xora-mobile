@@ -252,8 +252,8 @@ class _DynamicFormState extends State<DynamicForm> {
                           });
                         },
                         decoration: InputDecoration(
-                          hintText: param.defaultValue?.isNotEmpty == true
-                              ? param.defaultValue
+                          hintText: param.defaultValue != null && param.defaultValue.toString().isNotEmpty
+                              ? param.defaultValue.toString()
                               : 'Enter ${param.label}',
                           hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.2)),
                           filled: true,

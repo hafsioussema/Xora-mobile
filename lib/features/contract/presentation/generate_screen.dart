@@ -16,12 +16,15 @@ import 'components/template_selector.dart';
 import 'components/prompt_input.dart';
 import 'components/agent_orchestrator.dart';
 import 'components/code_preview.dart';
+import 'components/visual_editor.dart';
 import 'components/simulation_panel.dart';
 import 'components/security_gates.dart';
 import 'components/reliability_score.dart';
 import 'components/optimizer_panel.dart';
 import 'components/generation_mode_selector.dart';
 import 'components/advanced_customizer.dart';
+import 'package:promptchain_mobile/widgets/security_audit_panel.dart';
+import 'package:promptchain_mobile/models/security_audit_model.dart';
 
 class GenerateScreen extends StatefulWidget {
   const GenerateScreen({super.key});
@@ -46,6 +49,7 @@ class _GenerateScreenState extends State<GenerateScreen> {
   String? _templatesError;
   String? _selectedTemplateId;
   Map<String, int>? _matchScores;
+  SecurityAuditResult? _securityAudit;
 
   // Advanced customization (matches web)
   List<String> _enabledFeatures = [];
@@ -188,16 +192,16 @@ class _GenerateScreenState extends State<GenerateScreen> {
   }
 
   // ─── Prompt Submit: routes to AI or Template mode ───
-  void _handlePromptSubmit(String prompt) async {
+  void _handlePromptSubmit(String prompt, {String? modifiedSummary}) async {
     if (_useAIGeneration) {
-      _handleAIGeneration(prompt);
+      _handleAIGeneration(prompt, modifiedSummary: modifiedSummary);
     } else {
       _handleTemplateFlow(prompt);
     }
   }
 
   // ─── AI Mode: Full end-to-end pipeline ───
-  void _handleAIGeneration(String prompt) async {
+  void _handleAIGeneration(String prompt, {String? modifiedSummary}) async {
     setState(() {
       _isProcessing = true;
       _currentStep = 1;
@@ -207,7 +211,11 @@ class _GenerateScreenState extends State<GenerateScreen> {
     });
 
     try {
-      final result = await _apiService.generateSmartContract(prompt);
+      // If user edited the summary, prepend it to the prompt for better context
+      final generationPrompt = modifiedSummary != null && modifiedSummary.isNotEmpty
+          ? 'Based on this refined description: $modifiedSummary\n\nOriginal prompt: $prompt'
+          : prompt;
+      final result = await _apiService.generateSmartContract(generationPrompt);
       final response = CodeGenerationResponse.fromJson(result);
 
       if (!mounted) return;
@@ -216,6 +224,11 @@ class _GenerateScreenState extends State<GenerateScreen> {
         _codeGeneration = response;
         _analysisData = response.analysis;
         _generatedCode = response.codeGeneration.code;
+
+        // Extract security audit from integrated pipeline
+        if (response.securityAudit != null) {
+          _securityAudit = response.securityAudit;
+        }
 
         if (response.success) {
           _selectedTemplate = _buildSyntheticTemplate(response);
@@ -541,7 +554,8 @@ Output ONLY valid JSON, NO additional text.''';
                         onAnalyze: _handleAnalyze,
                         onReanalyze: _handleReanalyze,
                         analysisResult: _analysisData,
-                        isAnalyzing: _isProcessing,
+                        isAnalyzing: _isProcessing && _analysisData == null,
+                        isGenerating: _isProcessing && _analysisData != null,
                       ).animate().fadeIn().slideY(begin: 0.1, delay: 300.ms),
                     ],
 
@@ -599,12 +613,10 @@ Output ONLY valid JSON, NO additional text.''';
                     ],
 
                     // ── Step 2+: Code Display ──
-                    if (_currentStep >= 2 && _generatedCode != null) ...[
-                      const SizedBox(height: 16),
-                      CodePreview(
+                    if (_currentStep >= 2 && _generatedCode != null) ...[                      const SizedBox(height: 16),
+                      VisualEditor(
                         code: _generatedCode!,
                         contractName: _selectedTemplate?.name,
-                        iterations: _codeGeneration?.codeGeneration.totalIterations,
                         onCodeChanged: (code) => setState(() => _generatedCode = code),
                       ).animate().fadeIn(),
                     ],
@@ -654,6 +666,15 @@ Output ONLY valid JSON, NO additional text.''';
                         },
                       ).animate().fadeIn(),
                       const SizedBox(height: 12),
+                      SecurityAuditPanel(
+                        code: _generatedCode,
+                        contractName: _selectedTemplate?.name,
+                        initialAudit: _securityAudit,
+                        onAuditComplete: (result) {
+                          setState(() => _securityAudit = result);
+                        },
+                      ).animate().fadeIn(),
+                      const SizedBox(height: 12),
                       SimulationPanel(
                         code: _generatedCode,
                         contractName: _selectedTemplate?.name,
@@ -668,7 +689,7 @@ Output ONLY valid JSON, NO additional text.''';
                         child: ElevatedButton.icon(
                           onPressed: () {},
                           icon: const Icon(LucideIcons.rocket),
-                          label: const Text('Deploy to Mainnet'),
+                          label: const Text('Deploy to Hedera'),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppTheme.neonCyan,
                             foregroundColor: Colors.black,

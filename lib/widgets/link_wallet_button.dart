@@ -7,7 +7,7 @@ import '../theme/app_theme.dart';
 
 /// Widget pour lier un wallet à un compte existant (FLOW A)
 /// Utilisé dans le Dashboard pour permettre aux utilisateurs
-/// de lier leur wallet Ethereum après une inscription email/password
+/// de lier leur wallet Hedera après une inscription email/password
 class LinkWalletButton extends StatefulWidget {
   final VoidCallback? onSuccess;
   final VoidCallback? onError;
@@ -148,7 +148,7 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
                       const Icon(Icons.account_balance_wallet, color: Colors.black, size: 20),
                       const SizedBox(width: 10),
                       Text(
-                        isWebPlatform ? 'WEB3 UNAVAILABLE' : 'LINK ETHEREUM WALLET',
+                        isWebPlatform ? 'WEB3 UNAVAILABLE' : 'LINK HEDERA WALLET',
                         style: GoogleFonts.inter(
                           color: Colors.black,
                           fontWeight: FontWeight.bold,
