@@ -6,6 +6,7 @@ import '../../../widgets/glass_card.dart';
 import '../providers/workflow_providers.dart';
 import '../widgets/workflow_card.dart';
 import 'workflow_details_screen.dart';
+import 'create_workflow_screen.dart';
 
 /// Workflows list screen matching the Stitch "Enhanced Mobile Workflows Dashboard".
 /// Features: header with + button, 2×2 stats overview, and simplified workflow cards.
@@ -58,10 +59,11 @@ class WorkflowsScreen extends ConsumerWidget {
                       // + Button (matching Stitch design)
                       GestureDetector(
                         onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text(
-                                    'Create workflow coming soon on mobile')),
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const CreateWorkflowScreen(),
+                            ),
                           );
                         },
                         child: Container(

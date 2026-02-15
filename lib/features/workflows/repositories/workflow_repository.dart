@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
 import '../../../../services/api_service.dart';
 import '../models/workflow_model.dart';
+import '../models/template_model.dart';
 
 class WorkflowRepository {
   final ApiService _apiService;
@@ -89,6 +90,36 @@ class WorkflowRepository {
       await _apiService.delete('/workflows/$id');
     } catch (e) {
       _logger.e('Error deleting workflow: $e');
+      rethrow;
+    }
+  }
+
+  /// Récupérer les templates disponibles
+  Future<List<TemplateModel>> getTemplates() async {
+    try {
+      final response = await _apiService.get('/workflows/templates');
+      // The API returns { templates: { telegram: [], whatsapp: [] } }
+      // We'll focus on telegram for now as per requirements
+      final data = response.data;
+      if (data['templates'] != null && data['templates']['telegram'] != null) {
+        return (data['templates']['telegram'] as List)
+            .map((e) => TemplateModel.fromJson(e))
+            .toList();
+      }
+      return [];
+    } catch (e) {
+      _logger.e('Error fetching templates: $e');
+      return [];
+    }
+  }
+
+  /// Créer un nouveau workflow
+  Future<WorkflowModel> createWorkflow(Map<String, dynamic> data) async {
+    try {
+      final response = await _apiService.post('/workflows', data: data);
+      return WorkflowModel.fromJson(response.data);
+    } catch (e) {
+      _logger.e('Error creating workflow: $e');
       rethrow;
     }
   }
