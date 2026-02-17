@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/widgets/glass_card.dart';
+import 'package:promptchain_mobile/widgets/animated_background.dart';
 
 class NftGenerationScreen extends StatefulWidget {
   const NftGenerationScreen({super.key});
@@ -28,7 +29,7 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.bgPrimary,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -89,17 +90,16 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
               ],
             ),
           ),
-          IconButton(
-            icon: const Icon(LucideIcons.menu, color: Colors.white),
-            onPressed: () {},
-          ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            const SizedBox(height: 20),
+      body: Stack(
+        children: [
+          const AnimatedBackground(),
+          SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                const SizedBox(height: 20),
             // Floating Images (Placeholders)
             SizedBox(
               height: 200,
@@ -436,6 +436,8 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
              const SizedBox(height: 40),
           ],
         ),
+      ),
+        ],
       ),
     );
   }

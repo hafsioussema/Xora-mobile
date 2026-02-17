@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/widgets/glass_card.dart';
+import 'package:promptchain_mobile/widgets/animated_background.dart';
 
 class MyCollectionScreen extends StatefulWidget {
   const MyCollectionScreen({super.key});
@@ -77,7 +78,7 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.bgPrimary,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -113,31 +114,34 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
           ),
         ],
       ),
-      body: Column(
+      body: Stack(
         children: [
-          // Search Bar
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: AppTheme.cardSurface.withOpacity(0.5),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.glassBorder),
-              ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (_) => setState(() {}),
-                style: const TextStyle(color: Colors.white),
-                decoration: InputDecoration(
-                  icon: const Icon(LucideIcons.search, color: AppTheme.textSecondary, size: 20),
-                  hintText: 'Search collection...',
-                  hintStyle: TextStyle(color: AppTheme.textTertiary),
-                  border: InputBorder.none,
+          const AnimatedBackground(),
+          Column(
+            children: [
+              // Search Bar
+              Padding(
+                padding: const EdgeInsets.all(16.0),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.cardSurface.withOpacity(0.5),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.glassBorder),
+                  ),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (_) => setState(() {}),
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      icon: const Icon(LucideIcons.search, color: AppTheme.textSecondary, size: 20),
+                      hintText: 'Search collection...',
+                      hintStyle: TextStyle(color: AppTheme.textTertiary),
+                      border: InputBorder.none,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
 
           // Filters
           SingleChildScrollView(
@@ -172,6 +176,8 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
               },
             ),
           ),
+        ],
+      ),
         ],
       ),
       floatingActionButton: FloatingActionButton(

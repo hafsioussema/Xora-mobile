@@ -106,6 +106,28 @@ class OpenSeaService {
   String getRandomCollection() {
     return _topCollections[DateTime.now().millisecond % _topCollections.length];
   }
+
+  /// Fetch collection info (name, image_url) from OpenSea via backend proxy
+  Future<Map<String, String>> fetchCollectionInfo(String slug) async {
+    try {
+      final url = '$_proxyBaseUrl/../opensea-collection/$slug';
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {'Accept': 'application/json'},
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        return {
+          'name': (data['name'] ?? slug).toString(),
+          'image_url': (data['image_url'] ?? '').toString(),
+        };
+      }
+    } catch (e) {
+      _logger.e('Error fetching collection info for $slug: $e');
+    }
+    return {'name': slug, 'image_url': ''};
+  }
 }
 
 class OpenSeaFetchResult {
