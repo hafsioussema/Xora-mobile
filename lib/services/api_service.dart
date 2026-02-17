@@ -159,6 +159,28 @@ class ApiService {
       throw _handleError(e);
     }
   }
+  
+  /// Obtenir les NFTs de l'utilisateur
+  Future<List<dynamic>> getUserNFTs() async {
+    try {
+      final response = await _dio.get('/nft/user');
+      return response.data as List<dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Get user NFTs error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Obtenir les NFTs pour le flux Explore
+  Future<List<dynamic>> getExploreNFTs() async {
+    try {
+      final response = await _dio.get('/nft/explore');
+      return response.data as List<dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Get explore NFTs error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
 
   // ========== WEB3 AUTHENTICATION ==========
 
