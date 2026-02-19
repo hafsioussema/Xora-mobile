@@ -159,6 +159,28 @@ class ApiService {
       throw _handleError(e);
     }
   }
+  
+  /// Obtenir les NFTs de l'utilisateur
+  Future<List<dynamic>> getUserNFTs() async {
+    try {
+      final response = await _dio.get('/nft/user');
+      return response.data as List<dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Get user NFTs error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Obtenir les NFTs pour le flux Explore
+  Future<List<dynamic>> getExploreNFTs() async {
+    try {
+      final response = await _dio.get('/nft/explore');
+      return response.data as List<dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Get explore NFTs error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
 
   // ========== WEB3 AUTHENTICATION ==========
 
@@ -231,6 +253,22 @@ class ApiService {
     }
   }
 
+  // ========== ANALYSIS ==========
+
+  /// Analyze smart contract intent
+  Future<Map<String, dynamic>> analyzeIntent(String prompt) async {
+    try {
+      final response = await _dio.post(
+        '/analysis/intent',
+        data: {'prompt': prompt},
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Analyze intent error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== GENERIC REST METHODS ==========
 
   /// Effectuer une requête GET générique
@@ -240,6 +278,32 @@ class ApiService {
       return await _dio.get(path, queryParameters: queryParameters);
     } on DioException catch (e) {
       _logger.e('GET request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  // ========== AI CODE GENERATION (Phase 3) ==========
+
+  /// Generate smart contract using AI — end-to-end pipeline
+  /// POST /api/integration/analyze-and-generate
+  Future<Map<String, dynamic>> generateSmartContract(
+    String prompt, {
+    int maxIterations = 3,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/integration/analyze-and-generate',
+        data: {
+          'prompt': prompt,
+          'maxIterations': maxIterations,
+        },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 120), // AI generation can take time
+        ),
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('AI Code Generation error: ${e.message}');
       throw _handleError(e);
     }
   }
@@ -254,6 +318,19 @@ class ApiService {
     }
   }
 
+  // ========== TEMPLATES ==========
+
+  /// Get all templates
+  Future<List<dynamic>> getTemplates() async {
+    try {
+      final response = await _dio.get('/templates');
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Get templates error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   /// Effectuer une requête PUT générique
   Future<Response> put(String path, {dynamic data}) async {
     try {
@@ -264,12 +341,80 @@ class ApiService {
     }
   }
 
+  /// Get template by ID
+  Future<Map<String, dynamic>> getTemplateById(String id) async {
+    try {
+      final response = await _dio.get('/templates/$id');
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Get template by id error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   /// Effectuer une requête PATCH générique
   Future<Response> patch(String path, {dynamic data}) async {
     try {
       return await _dio.patch(path, data: data);
     } on DioException catch (e) {
       _logger.e('PATCH request error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Select best template based on analysis
+  Future<Map<String, dynamic>> selectTemplate(Map<String, dynamic> analysis) async {
+    try {
+      final response = await _dio.post(
+        '/templates/select',
+        data: analysis,
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Select template error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Fill template with parameters to generate code
+  Future<Map<String, dynamic>> fillTemplate(String templateId, Map<String, dynamic> parameters) async {
+    try {
+      final response = await _dio.post(
+        '/templates/fill',
+        data: {
+          'templateId': templateId,
+          'parameters': parameters,
+        },
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Fill template error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Fill template with advanced options (features + compiler settings)
+  Future<Map<String, dynamic>> fillTemplateAdvanced(
+    String templateId,
+    Map<String, dynamic> parameters,
+    List<String> enabledFeatures,
+    List<String> customEvents,
+    Map<String, dynamic> options,
+  ) async {
+    try {
+      final response = await _dio.post(
+        '/templates/fill-advanced',
+        data: {
+          'templateId': templateId,
+          'parameters': parameters,
+          'enabledFeatures': enabledFeatures,
+          'customEvents': customEvents,
+          'options': options,
+        },
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Fill template advanced error: ${e.message}');
       throw _handleError(e);
     }
   }
@@ -288,6 +433,129 @@ class ApiService {
 
   Future<String?> _getAccessToken() async {
     return await _storageService.getAccessToken();
+  }
+
+  // ── Contract History ──
+
+  /// List all contracts (paginated)
+  Future<Map<String, dynamic>> getContracts({int limit = 20, int skip = 0}) async {
+    try {
+      final response = await _dio.get(
+        '/contracts',
+        queryParameters: {'limit': limit, 'skip': skip},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Get a single contract by ID
+  Future<Map<String, dynamic>> getContractById(String contractId) async {
+    try {
+      final response = await _dio.get('/contracts/$contractId');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Search contracts
+  Future<List<dynamic>> searchContracts(String query, {String? status}) async {
+    try {
+      final response = await _dio.post('/contracts/search', data: {
+        'query': query,
+        if (status != null) 'status': status,
+      });
+      return response.data as List<dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Delete a contract
+  Future<void> deleteContract(String contractId) async {
+    try {
+      await _dio.post('/contracts/$contractId/delete');
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Get contract stats
+  Future<Map<String, dynamic>> getContractStats() async {
+    try {
+      final response = await _dio.get('/contracts/stats');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // ====== SECURITY AUDIT ======
+
+  /// Run a security audit on Solidity code
+  Future<Map<String, dynamic>> auditContract(String code, {String? contractName}) async {
+    try {
+      final response = await _dio.post(
+        '/security-audit/audit',
+        data: {
+          'code': code,
+          if (contractName != null) 'contractName': contractName,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // ====== VISUAL EDITOR ======
+
+  /// Parse Solidity code structure (functions, variables, events, etc.)
+  Future<Map<String, dynamic>> parseStructure(String code) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/parse-structure',
+        data: {'code': code},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// AI-assisted code editing
+  Future<Map<String, dynamic>> aiEdit(String code, String instruction, {String? selection}) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/ai-edit',
+        data: {
+          'code': code,
+          'instruction': instruction,
+          if (selection != null) 'selection': selection,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Quick compile check
+  Future<Map<String, dynamic>> compileCheck(String code) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/compile-check',
+        data: {'code': code},
+        options: Options(receiveTimeout: const Duration(seconds: 60)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
   }
 
   Exception _handleError(DioException error) {

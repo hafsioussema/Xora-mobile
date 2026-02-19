@@ -10,9 +10,13 @@ import 'screens/auth/register_screen.dart';
 import 'screens/dashboard/dashboard_screen.dart';
 import 'theme/app_theme.dart';
 import 'features/contract/presentation/generate_screen.dart';
+import 'screens/history/contract_history_screen.dart';
+
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load(fileName: ".env");
 
   // Initialiser les services
   final storageService = LocalStorageService();
@@ -75,6 +79,7 @@ class MyApp extends StatelessWidget {
         ),
         '/register': (context) => const RegisterScreen(),
         '/smart-contract': (context) => const GenerateScreen(),
+        '/history': (context) => const ContractHistoryScreen(),
       },
     );
   }

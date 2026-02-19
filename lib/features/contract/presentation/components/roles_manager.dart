@@ -52,11 +52,11 @@ class _RolesManagerState extends State<RolesManager> {
       decoration: BoxDecoration(
         color: isEnabled 
             ? AppTheme.neonCyan.withOpacity(0.05) 
-            : Colors.white.withOpacity(0.02),
+            : AppTheme.glassBg,
         border: Border.all(
           color: isEnabled 
               ? AppTheme.neonCyan.withOpacity(0.2) 
-              : Colors.white.withOpacity(0.05),
+              : AppTheme.glassBorder,
         ),
         borderRadius: BorderRadius.circular(10),
       ),

@@ -71,11 +71,11 @@ class _AIModelConfigState extends State<AIModelConfig> {
         decoration: BoxDecoration(
           color: isSelected 
               ? AppTheme.neonCyan.withOpacity(0.05) 
-              : Colors.white.withOpacity(0.02),
+              : AppTheme.glassBg,
           border: Border.all(
             color: isSelected 
                 ? AppTheme.neonCyan.withOpacity(0.3) 
-                : Colors.white.withOpacity(0.05),
+                : AppTheme.glassBorder,
           ),
           borderRadius: BorderRadius.circular(12),
         ),

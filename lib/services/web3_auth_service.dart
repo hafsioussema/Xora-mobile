@@ -125,7 +125,7 @@ class Web3AuthService {
         throw Exception('Address must be 40 hex characters');
       }
       
-      // Use web3dart's EthereumAddress which handles EIP-55 checksum internally
+      // Use web3dart's EthereumAddress (Hedera EVM-compatible address) which handles EIP-55 checksum internally
       // The hex property returns the checksummed address
       final ethereumAddress = EthereumAddress.fromHex('0x$cleanAddress');
       
@@ -283,7 +283,7 @@ class Web3AuthService {
         throw Exception('Wallet not connected');
       }
 
-      final chainId = _appKitModal!.selectedChain?.chainId ?? 'eip155:1';
+      final chainId = _appKitModal!.selectedChain?.chainId ?? 'eip155:295';
       _logger.i('Signing message on chain: $chainId');
 
       final signature = await _appKitModal!.request(

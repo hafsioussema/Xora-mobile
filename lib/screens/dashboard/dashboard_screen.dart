@@ -9,6 +9,9 @@ import '../../widgets/glass_card.dart';
 import '../../widgets/animated_background.dart';
 import '../../theme/app_theme.dart';
 import '../../features/workflows/screens/workflows_screen.dart';
+import '../../features/nft/presentation/nft_generation_screen.dart';
+import '../../features/nft/presentation/my_collection_screen.dart';
+import '../../screens/explore/explore_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -30,8 +33,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // AI HUB
     {'title': 'My Workflows', 'desc': 'Manage your AI automations', 'icon': Icons.account_tree, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Smart Generator', 'desc': 'Generate secure contracts with AI', 'icon': Icons.description, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
+    {'title': 'Contract History', 'desc': 'Browse & manage generated contracts', 'icon': Icons.history, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Trading Assistant', 'desc': 'AI-powered signals & bots', 'icon': Icons.trending_up, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'NFT Generator', 'desc': 'Create unique NFT artwork', 'icon': Icons.palette, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'beta'},
+    {'title': 'My Collection', 'desc': 'Manage your NFT gallery', 'icon': Icons.collections, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
+    {'title': 'NFT Explorer', 'desc': 'Browse OpenSea Marketplace', 'icon': Icons.explore, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'new'},
     {'title': 'AI News Bot', 'desc': 'Real-time blockchain summaries', 'icon': Icons.newspaper, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Web3 Chatbot', 'desc': 'Your personal crypto expert', 'icon': Icons.chat_bubble_outline, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Security Auditor', 'desc': 'Automated code auditing', 'icon': Icons.security, 'color': AppTheme.neonGreen, 'category': 'AI HUB', 'status': 'live'},
@@ -287,14 +293,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 fontWeight: FontWeight.bold,
               ),
             ),
-            Text(
-              'WELCOME BACK,',
-              style: GoogleFonts.jetBrainsMono(
-                color: AppTheme.textTertiary,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
             ShaderMask(
               shaderCallback: (bounds) => AppTheme.primaryGradient.createShader(
                 Rect.fromLTWH(0, 0, bounds.width, bounds.height),
@@ -431,10 +429,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onTap: () {
             if (action['title'] == 'Smart Generator') {
               Navigator.pushNamed(context, '/smart-contract');
+            } else if (action['title'] == 'Contract History') {
+              Navigator.pushNamed(context, '/history');
             } else if (action['title'] == 'My Workflows') {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const WorkflowsScreen()),
+              );
+            } else if (action['title'] == 'NFT Generator') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const NftGenerationScreen()),
+              );
+            } else if (action['title'] == 'My Collection') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const MyCollectionScreen()),
+              );
+            } else if (action['title'] == 'NFT Explorer') {
+               Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ExploreScreen()),
               );
             }
           },
