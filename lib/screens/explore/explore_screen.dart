@@ -1,31 +1,17 @@
+import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/models/opensea_nft_model.dart';
+import 'package:promptchain_mobile/screens/explore/collection_screen.dart';
 import 'package:promptchain_mobile/services/opensea_service.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
-import 'package:promptchain_mobile/widgets/animated_background.dart'; // Import AnimatedBackground
+import 'package:promptchain_mobile/widgets/animated_background.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// Top collections – mirrors the web's TOP_COLLECTIONS list.
-class _Collection {
-  final String name;
-  final String slug;
-  String image; // will be populated from OpenSea API
-  _Collection({required this.name, required this.slug, this.image = ''});
-}
-
-final List<_Collection> _topCollections = [
-  _Collection(name: 'Bored Ape', slug: 'boredapeyachtclub'),
-  _Collection(name: 'CryptoPunks', slug: 'cryptopunks'),
-  _Collection(name: 'Azuki', slug: 'azuki'),
-  _Collection(name: 'Mutant Ape', slug: 'mutant-ape-yacht-club'),
-  _Collection(name: 'Doodles', slug: 'doodles-official'),
-  _Collection(name: 'Clone X', slug: 'clonex'),
-  _Collection(name: 'Meebits', slug: 'meebits'),
-  _Collection(name: 'Pudgy Penguins', slug: 'pudgypenguins'),
-];
+const int _kFetchBatch = 5;   // Collections fetched per scroll batch
+const int _kRenderBatch = 20; // NFTs revealed per scroll tick
 
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
@@ -38,35 +24,27 @@ class _ExploreScreenState extends State<ExploreScreen> {
   final OpenSeaService _openSeaService = OpenSeaService();
   final ScrollController _scrollController = ScrollController();
 
-  List<OpenSeaNftModel> _nfts = [];
+  // Collections
+  List<TopCollection> _collections = [];
+  bool _collectionsLoading = true;
+
+  // NFTs — master pool
+  List<OpenSeaNftModel> _allNfts = [];
+  int _visibleCount = _kRenderBatch;
+  int _fetchedIndex = 0;
   bool _isLoading = true;
   bool _isLoadingMore = false;
+  bool _isFetchingLocked = false;
   String? _error;
-  String? _nextCursor;
-  String _selectedSlug = _topCollections[0].slug;
+
+  // Scroll-to-top
+  bool _showScrollTop = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    _fetchCollectionImages();
-    _fetchNFTs(reset: true);
-  }
-
-  /// Fetch real collection images from OpenSea via the backend proxy
-  Future<void> _fetchCollectionImages() async {
-    for (final col in _topCollections) {
-      try {
-        final info = await _openSeaService.fetchCollectionInfo(col.slug);
-        if (info['image_url'] != null && info['image_url']!.isNotEmpty) {
-          if (mounted) {
-            setState(() {
-              col.image = info['image_url']!;
-            });
-          }
-        }
-      } catch (_) {}
-    }
+    _loadCollections();
   }
 
   @override
@@ -75,55 +53,134 @@ class _ExploreScreenState extends State<ExploreScreen> {
     super.dispose();
   }
 
-  void _onScroll() {
-    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
-      if (!_isLoading && !_isLoadingMore && _nextCursor != null) {
-        _fetchNFTs();
-      }
-    }
-  }
-
-  Future<void> _fetchNFTs({bool reset = false}) async {
-    if (reset) {
-      setState(() {
-        _isLoading = true;
-        _error = null;
-        _nfts = [];
-        _nextCursor = null;
-      });
-    } else {
-      setState(() => _isLoadingMore = true);
-    }
+  // ── Load top collections, then initial NFTs ──
+  Future<void> _loadCollections() async {
+    setState(() => _collectionsLoading = true);
 
     try {
-      final result = await _openSeaService.fetchNFTs(
-        collectionSlug: _selectedSlug,
-        nextCursor: reset ? null : _nextCursor,
-      );
-
+      final collections = await _openSeaService.fetchTopCollections(limit: 50);
+      if (!mounted) return;
       setState(() {
-        if (reset) {
-          _nfts = result.nfts;
-        } else {
-          _nfts.addAll(result.nfts);
-        }
-        _nextCursor = result.nextCursor;
-        _isLoading = false;
-        _isLoadingMore = false;
+        _collections = collections;
+        _collectionsLoading = false;
       });
+
+      if (collections.isNotEmpty) {
+        _fetchInitialNFTs();
+      }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = 'Failed to load NFTs. Please try again.';
+        _collectionsLoading = false;
+        _error = 'Failed to load collections';
         _isLoading = false;
-        _isLoadingMore = false;
       });
     }
   }
 
-  void _selectCollection(String slug) {
-    if (_selectedSlug == slug) return;
-    setState(() => _selectedSlug = slug);
-    _fetchNFTs(reset: true);
+  // ── Fetch first batch of NFTs ──
+  Future<void> _fetchInitialNFTs() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+      _allNfts = [];
+      _visibleCount = _kRenderBatch;
+      _fetchedIndex = 0;
+    });
+
+    try {
+      final batch = _collections.take(_kFetchBatch).toList();
+      final results = await Future.wait(
+        batch.map((col) => _openSeaService
+            .fetchNFTs(collectionSlug: col.slug)
+            .catchError((_) => OpenSeaFetchResult(nfts: [], nextCursor: null))),
+      );
+
+      final merged = results.expand((r) => r.nfts).toList();
+      _shuffle(merged);
+
+      if (!mounted) return;
+      setState(() {
+        _allNfts = merged;
+        _fetchedIndex = batch.length;
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Failed to load NFTs';
+        _isLoading = false;
+      });
+    }
+  }
+
+  // ── Fetch next batch of collections' NFTs ──
+  Future<void> _fetchNextBatch() async {
+    if (_isFetchingLocked || _fetchedIndex >= _collections.length) return;
+    _isFetchingLocked = true;
+    setState(() => _isLoadingMore = true);
+
+    try {
+      final batch = _collections
+          .skip(_fetchedIndex)
+          .take(_kFetchBatch)
+          .toList();
+
+      final results = await Future.wait(
+        batch.map((col) => _openSeaService
+            .fetchNFTs(collectionSlug: col.slug)
+            .catchError((_) => OpenSeaFetchResult(nfts: [], nextCursor: null))),
+      );
+
+      final newNfts = results.expand((r) => r.nfts).toList();
+      _shuffle(newNfts);
+
+      if (!mounted) return;
+      setState(() {
+        _allNfts.addAll(newNfts);
+        _fetchedIndex += batch.length;
+        _visibleCount = _visibleCount + _kRenderBatch;
+        _isLoadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingMore = false);
+    } finally {
+      _isFetchingLocked = false;
+    }
+  }
+
+  void _shuffle(List list) {
+    final rng = Random();
+    for (var i = list.length - 1; i > 0; i--) {
+      final j = rng.nextInt(i + 1);
+      final tmp = list[i];
+      list[i] = list[j];
+      list[j] = tmp;
+    }
+  }
+
+  void _onScroll() {
+    final pos = _scrollController.position;
+    // Show/hide scroll-to-top
+    if (mounted) {
+      final show = pos.pixels > 600;
+      if (show != _showScrollTop) setState(() => _showScrollTop = show);
+    }
+
+    // Infinite scroll trigger
+    if (pos.pixels >= pos.maxScrollExtent - 400) {
+      final hasMoreToRender = _visibleCount < _allNfts.length;
+      final hasMoreToFetch = _fetchedIndex < _collections.length;
+
+      if (hasMoreToRender) {
+        setState(() {
+          _visibleCount = (_visibleCount + _kRenderBatch).clamp(0, _allNfts.length);
+        });
+      } else if (hasMoreToFetch && !_isFetchingLocked) {
+        _fetchNextBatch();
+      }
+    }
   }
 
   Future<void> _openPermalink(String url) async {
@@ -133,17 +190,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  // ─────────────────────────────────────────────────
+  // ─────────────────────────────────────────────
   //  BUILD
-  // ─────────────────────────────────────────────────
-
+  // ─────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    final visibleNfts = _allNfts.take(_visibleCount).toList();
+    final hasMore = _visibleCount < _allNfts.length || _fetchedIndex < _collections.length;
+
     return Scaffold(
-      backgroundColor: Colors.transparent, // Transparent to show background if needed, but Stack covers it
-      extendBodyBehindAppBar: true, // Allow body to go behind AppBar for glass effect
+      backgroundColor: Colors.transparent,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        backgroundColor: AppTheme.bgPrimary.withOpacity(0.7), // Semi-transparent
+        backgroundColor: AppTheme.bgPrimary.withOpacity(0.7),
         elevation: 0,
         flexibleSpace: ClipRRect(
           child: BackdropFilter(
@@ -161,245 +220,316 @@ class _ExploreScreenState extends State<ExploreScreen> {
             color: Colors.white,
             fontWeight: FontWeight.bold,
             fontSize: 20,
-            letterSpacing: 2.0, // More spacing for premium look
+            letterSpacing: 2.0,
           ),
         ),
         centerTitle: true,
       ),
       body: Stack(
         children: [
-          // 0. Animated Background (Particle Mesh)
           const AnimatedBackground(),
-
-          // 1. Content
           SafeArea(
-            child: Column(
-              children: [
-                // ── Collection chips ──
-                _buildCollectionSelector(),
-                // ── NFT grid ──
-                Expanded(child: _buildContent()),
-              ],
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(color: AppTheme.neonCyan),
+                  )
+                : _error != null
+                    ? _buildError()
+                    : RefreshIndicator(
+                        onRefresh: () async {
+                          await _loadCollections();
+                        },
+                        color: AppTheme.neonCyan,
+                        backgroundColor: AppTheme.bgSecondary,
+                        child: CustomScrollView(
+                          controller: _scrollController,
+                          slivers: [
+                            // ── Top Collections ──
+                            SliverToBoxAdapter(child: _buildCollectionsRow()),
+
+                            // ── Section Title ──
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'ALL NFTs',
+                                      style: GoogleFonts.spaceGrotesk(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 18,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${visibleNfts.length} / ${_allNfts.length}',
+                                      style: GoogleFonts.inter(
+                                        color: AppTheme.textTertiary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            // ── NFT Grid ──
+                            visibleNfts.isEmpty
+                                ? SliverToBoxAdapter(child: _buildEmpty())
+                                : SliverPadding(
+                                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                                    sliver: SliverGrid(
+                                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                                        crossAxisCount: 2,
+                                        childAspectRatio: 0.75,
+                                        crossAxisSpacing: 12,
+                                        mainAxisSpacing: 12,
+                                      ),
+                                      delegate: SliverChildBuilderDelegate(
+                                        (context, index) => _buildNftCard(visibleNfts[index]),
+                                        childCount: visibleNfts.length,
+                                      ),
+                                    ),
+                                  ),
+
+                            // ── Loading More ──
+                            if (_isLoadingMore)
+                              const SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.all(24),
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      color: AppTheme.neonCyan,
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                            // ── End message ──
+                            if (!hasMore && _allNfts.isNotEmpty)
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Center(
+                                    child: Text(
+                                      'All ${_allNfts.length} NFTs loaded',
+                                      style: GoogleFonts.inter(
+                                        color: AppTheme.textTertiary,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+          ),
+
+          // ── Scroll to top FAB ──
+          if (_showScrollTop)
+            Positioned(
+              bottom: 24,
+              right: 24,
+              child: GestureDetector(
+                onTap: () => _scrollController.animateTo(
+                  0,
+                  duration: const Duration(milliseconds: 500),
+                  curve: Curves.easeInOut,
+                ),
+                child: Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppTheme.bgPrimary.withOpacity(0.85),
+                    border: Border.all(color: AppTheme.neonCyan.withOpacity(0.4)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.neonCyan.withOpacity(0.2),
+                        blurRadius: 16,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(LucideIcons.chevronUp, color: AppTheme.neonCyan, size: 22),
+                ),
+              ),
             ),
+        ],
+      ),
+    );
+  }
+
+  // ── Top Collections horizontal row ──
+  Widget _buildCollectionsRow() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Text(
+            'Top Collections',
+            style: GoogleFonts.spaceGrotesk(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 100,
+          child: _collectionsLoading
+              ? ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: 8,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (_, __) => Container(
+                    width: 72,
+                    decoration: BoxDecoration(
+                      color: AppTheme.bgTertiary.withOpacity(0.3),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: _collections.length.clamp(0, 10),
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (context, index) {
+                    final col = _collections[index];
+                    return GestureDetector(
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => CollectionScreen(slug: col.slug),
+                          ),
+                        );
+                      },
+                      child: Container(
+                        width: 72,
+                        decoration: BoxDecoration(
+                          color: AppTheme.glassBg,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppTheme.glassBorder),
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(50),
+                              child: col.image.isNotEmpty
+                                  ? Image.network(
+                                      col.image,
+                                      width: 40,
+                                      height: 40,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => _avatarFallback(col.name),
+                                    )
+                                  : _avatarFallback(col.name),
+                            ),
+                            const SizedBox(height: 8),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Text(
+                                col.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.inter(
+                                  color: AppTheme.textSecondary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _avatarFallback(String name) {
+    return CircleAvatar(
+      radius: 20,
+      backgroundColor: AppTheme.bgTertiary,
+      child: Text(
+        name.isNotEmpty ? name[0].toUpperCase() : '?',
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  // ── Error state ──
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppTheme.neonMagenta.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(LucideIcons.alertTriangle, color: AppTheme.neonMagenta, size: 32),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppTheme.textSecondary),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: _loadCollections,
+              icon: const Icon(LucideIcons.refreshCw, size: 16),
+              label: const Text('RETRY'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.neonCyan,
+                foregroundColor: Colors.black,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                textStyle: GoogleFonts.spaceGrotesk(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Empty state ──
+  Widget _buildEmpty() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: const [
+          SizedBox(height: 60),
+          Icon(LucideIcons.searchX, color: AppTheme.textTertiary, size: 48),
+          SizedBox(height: 16),
+          Text(
+            'No NFTs found',
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: 16),
           ),
         ],
       ),
     );
   }
 
-  // ─── Collection horizontal scroll ───
-  Widget _buildCollectionSelector() {
-    return Container(
-      height: 110,
-      padding: const EdgeInsets.only(top: 10, bottom: 10),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _topCollections.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (context, index) {
-          final col = _topCollections[index];
-          final isSelected = col.slug == _selectedSlug;
-          return GestureDetector(
-            onTap: () => _selectCollection(col.slug),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-              width: 85,
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? AppTheme.neonCyan.withOpacity(0.15)
-                    : AppTheme.glassBg,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isSelected
-                      ? AppTheme.neonCyan
-                      : AppTheme.glassBorder,
-                  width: isSelected ? 1.5 : 1,
-                ),
-                boxShadow: isSelected
-                    ? [
-                        BoxShadow(
-                          color: AppTheme.neonCyan.withOpacity(0.3),
-                          blurRadius: 12,
-                          spreadRadius: -2,
-                          offset: const Offset(0, 4),
-                        )
-                      ]
-                    : [],
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(2), // Gradient border padding
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: isSelected
-                          ? const LinearGradient(
-                              colors: [AppTheme.neonCyan, AppTheme.neonPurple],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            )
-                          : null,
-                    ),
-                    child: Container(
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppTheme.cardSurface, // Inner bg
-                      ),
-                      padding: const EdgeInsets.all(2),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(50),
-                        child: col.image.isNotEmpty
-                            ? Image.network(
-                                col.image,
-                                width: 38,
-                                height: 38,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => CircleAvatar(
-                                  radius: 19,
-                                  backgroundColor: AppTheme.bgTertiary,
-                                  child: Text(
-                                    col.name[0],
-                                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                              )
-                            : CircleAvatar(
-                                radius: 19,
-                                backgroundColor: AppTheme.bgTertiary,
-                                child: Text(
-                                  col.name[0],
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    col.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.inter(
-                      color: isSelected ? AppTheme.neonCyan : AppTheme.textSecondary,
-                      fontSize: 11,
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  // ─── Main content area ───
-  Widget _buildContent() {
-    if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppTheme.neonCyan),
-      );
-    }
-
-    if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppTheme.neonMagenta.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(LucideIcons.alertTriangle, color: AppTheme.neonMagenta, size: 32),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton.icon(
-                onPressed: () => _fetchNFTs(reset: true),
-                icon: const Icon(LucideIcons.refreshCw, size: 16),
-                label: const Text('RETRY'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.neonCyan,
-                  foregroundColor: Colors.black,
-                  elevation: 0,
-                  shadowColor: AppTheme.neonCyan.withOpacity(0.5),
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  textStyle: GoogleFonts.spaceGrotesk(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_nfts.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(LucideIcons.searchX, color: AppTheme.textTertiary, size: 48),
-            const SizedBox(height: 16),
-            const Text(
-              'No NFTs found',
-              style: TextStyle(color: AppTheme.textSecondary, fontSize: 16),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        Expanded(
-          child: RefreshIndicator(
-            onRefresh: () => _fetchNFTs(reset: true),
-            color: AppTheme.neonCyan,
-            backgroundColor: AppTheme.bgSecondary,
-            displacement: 20,
-            child: GridView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                childAspectRatio: 0.75, // Slightly taller for better layout
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-              ),
-              itemCount: _nfts.length,
-              itemBuilder: (context, index) {
-                return _buildNftCard(_nfts[index]);
-              },
-            ),
-          ),
-        ),
-        if (_isLoadingMore)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: const Center(
-              child: CircularProgressIndicator(color: AppTheme.neonCyan, strokeWidth: 3),
-            ),
-          ),
-      ],
-    );
-  }
-
-  // ─── Single NFT card ───
+  // ── Single NFT card ──
   Widget _buildNftCard(OpenSeaNftModel nft) {
     return GestureDetector(
       onTap: () {
@@ -407,7 +537,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       },
       child: Container(
         decoration: BoxDecoration(
-          color: AppTheme.glassBg, // Glass effect
+          color: AppTheme.glassBg,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: AppTheme.glassBorder),
           boxShadow: [
@@ -419,98 +549,92 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ],
         ),
         clipBehavior: Clip.antiAlias,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5), // Frosted glass
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ── Image ──
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    nft.imageUrl.isNotEmpty
-                        ? Image.network(
-                            nft.imageUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => _imagePlaceholder(),
-                            loadingBuilder: (context, child, loadingProgress) {
-                              if (loadingProgress == null) return child;
-                              return Center(
-                                child: CircularProgressIndicator(
-                                  value: loadingProgress.expectedTotalBytes != null
-                                      ? loadingProgress.cumulativeBytesLoaded /
-                                          loadingProgress.expectedTotalBytes!
-                                      : null,
-                                  color: AppTheme.neonCyan.withOpacity(0.5),
-                                  strokeWidth: 2,
-                                ),
-                              );
-                            },
-                          )
-                        : _imagePlaceholder(),
-                    
-                    // Gradient overlay at bottom of image
-                    Positioned(
-                      bottom: 0,
-                      left: 0,
-                      right: 0,
-                      height: 40,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Colors.transparent,
-                              Colors.black.withOpacity(0.6),
-                            ],
-                          ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Image
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  nft.imageUrl.isNotEmpty
+                      ? Image.network(
+                          nft.imageUrl,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _imagePlaceholder(),
+                          loadingBuilder: (context, child, loadingProgress) {
+                            if (loadingProgress == null) return child;
+                            return Center(
+                              child: CircularProgressIndicator(
+                                value: loadingProgress.expectedTotalBytes != null
+                                    ? loadingProgress.cumulativeBytesLoaded /
+                                        loadingProgress.expectedTotalBytes!
+                                    : null,
+                                color: AppTheme.neonCyan.withOpacity(0.5),
+                                strokeWidth: 2,
+                              ),
+                            );
+                          },
+                        )
+                      : _imagePlaceholder(),
+                  // Gradient overlay
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    height: 40,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withOpacity(0.6),
+                          ],
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              // ── Info ──
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.cardSurface.withOpacity(0.4),
-                  border: const Border(top: BorderSide(color: AppTheme.glassBorder)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Collection name (like web's nftCollection)
-                    Text(
-                      nft.collectionName.toUpperCase(),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
-                        color: AppTheme.neonCyan,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    // NFT name
-                    Text(
-                      nft.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.spaceGrotesk(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
+            ),
+            // Info
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.cardSurface.withOpacity(0.4),
+                border: const Border(top: BorderSide(color: AppTheme.glassBorder)),
               ),
-            ],
-          ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nft.collectionName.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      color: AppTheme.neonCyan,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    nft.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.spaceGrotesk(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

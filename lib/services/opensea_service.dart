@@ -3,55 +3,79 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+import '../models/collection_detail_model.dart';
 import '../models/opensea_nft_model.dart';
 import 'package:logger/logger.dart';
+
+class TopCollection {
+  final String name;
+  final String slug;
+  final String image;
+  final String contract;
+
+  TopCollection({
+    required this.name,
+    required this.slug,
+    required this.image,
+    required this.contract,
+  });
+
+  factory TopCollection.fromJson(Map<String, dynamic> json) {
+    return TopCollection(
+      name: json['name'] ?? '',
+      slug: json['slug'] ?? '',
+      image: json['image'] ?? '',
+      contract: json['contract'] ?? '',
+    );
+  }
+}
 
 class OpenSeaService {
   final Logger _logger = Logger();
   
   // Proxy through the backend so the Android emulator can reach OpenSea.
-  // The backend endpoint: GET /api/nft/opensea/:collection?limit=20&next=...
   String get _proxyBaseUrl {
     if (kIsWeb) {
-      return 'http://localhost:3001/api/nft/opensea';
+      return 'http://localhost:3001/api/nft';
     } else if (Platform.isAndroid) {
-      return 'http://10.0.2.2:3001/api/nft/opensea';
+      return 'http://10.0.2.2:3001/api/nft';
     } else {
-      return 'http://localhost:3001/api/nft/opensea';
+      return 'http://localhost:3001/api/nft';
     }
   }
-  
-  // List of top collections to cycle through for the "Explore" feed
-  final List<String> _topCollections = [
-    'boredapeyachtclub',
-    'azuki',
-    'mutant-ape-yacht-club',
-    'clonex',
-    'doodles-official',
-    'proof-moonbirds',
-    'otherdeed',
-    'beanzofficial',
-    'pudgypenguins',
-    'cool-cats-nft'
-  ];
 
+  /// Fetch top collections from OpenSea via backend proxy
+  Future<List<TopCollection>> fetchTopCollections({int limit = 50}) async {
+    try {
+      final url = '$_proxyBaseUrl/opensea-collections?limit=$limit';
+      final response = await http.get(
+        Uri.parse(url),
+        headers: {'Accept': 'application/json'},
+      );
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final List<dynamic> list = data['collections'] ?? [];
+        return list.map((c) => TopCollection.fromJson(c)).toList();
+      }
+    } catch (e) {
+      _logger.e('Error fetching top collections: $e');
+    }
+    return [];
+  }
+
+  /// Fetch NFTs for a specific collection via backend proxy
   Future<OpenSeaFetchResult> fetchNFTs({
-    String chain = 'ethereum',
-    String? walletAddress,
     String? collectionSlug,
     String? nextCursor,
   }) async {
     try {
-      // Determine collection
-      final collection = collectionSlug ?? _topCollections[0];
+      final collection = collectionSlug ?? 'boredapeyachtclub';
       
-      // Build proxy URL
-      String url = '$_proxyBaseUrl/$collection?limit=20';
+      String url = '$_proxyBaseUrl/opensea/$collection?limit=20';
       if (nextCursor != null) {
         url += '&next=$nextCursor';
       }
-      
-      print('Fetching NFTs via proxy: $url');
       
       try {
         final response = await http.get(
@@ -59,23 +83,24 @@ class OpenSeaService {
           headers: { 'Accept': 'application/json' },
         );
 
-        print('Proxy Response: ${response.statusCode}');
-
         if (response.statusCode == 200) {
           final data = json.decode(response.body);
           final List<dynamic> nftsList = data['nfts'] ?? [];
-          final String? next = data['next']; // Cursor for next page
+          final String? next = data['next'];
           
           final nfts = nftsList.map((json) {
             String permalink = json['opensea_url'] ?? '';
             if (permalink.isEmpty && json['contract'] != null && json['identifier'] != null) {
-               permalink = 'https://opensea.io/assets/$chain/${json['contract']}/${json['identifier']}';
+               permalink = 'https://opensea.io/assets/ethereum/${json['contract']}/${json['identifier']}';
             }
             return OpenSeaNftModel.fromJson({...json, 'opensea_url': permalink});
-          }).where((nft) => nft.imageUrl.isNotEmpty).map((nft) {
+          })
+          // Only keep NFTs that have a display_image_url (filters out SVG/text NFTs)
+          .where((nft) => nft.imageUrl.isNotEmpty && nft.imageUrl.startsWith('http'))
+          .map((nft) {
             // On Android emulator, proxy images through backend to avoid DNS issues
             if (!kIsWeb && Platform.isAndroid && nft.imageUrl.startsWith('http')) {
-               final proxyUrl = '$_proxyBaseUrl/../image-proxy?url=${Uri.encodeComponent(nft.imageUrl)}';
+               final proxyUrl = '$_proxyBaseUrl/image-proxy?url=${Uri.encodeComponent(nft.imageUrl)}';
                return OpenSeaNftModel(
                  name: nft.name,
                  description: nft.description,
@@ -102,15 +127,10 @@ class OpenSeaService {
     }
   }
 
-  // Helper method to get a random collection slug for variety
-  String getRandomCollection() {
-    return _topCollections[DateTime.now().millisecond % _topCollections.length];
-  }
-
-  /// Fetch collection info (name, image_url) from OpenSea via backend proxy
-  Future<Map<String, String>> fetchCollectionInfo(String slug) async {
+  /// Fetch collection detailed info (stats, banner, etc.) via backend proxy
+  Future<CollectionDetailModel?> fetchCollectionDetail(String slug) async {
     try {
-      final url = '$_proxyBaseUrl/../opensea-collection/$slug';
+      final url = '$_proxyBaseUrl/opensea-collection/$slug';
       final response = await http.get(
         Uri.parse(url),
         headers: {'Accept': 'application/json'},
@@ -118,15 +138,12 @@ class OpenSeaService {
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        return {
-          'name': (data['name'] ?? slug).toString(),
-          'image_url': (data['image_url'] ?? '').toString(),
-        };
+        return CollectionDetailModel.fromJson(data);
       }
     } catch (e) {
-      _logger.e('Error fetching collection info for $slug: $e');
+      _logger.e('Error fetching collection detail for $slug: $e');
     }
-    return {'name': slug, 'image_url': ''};
+    return null;
   }
 }
 
