@@ -558,6 +558,55 @@ class ApiService {
     }
   }
 
+  // ========== DEPLOYMENT (Hedera Testnet) ==========
+
+  /// Deploy a smart contract to Hedera testnet via service account
+  Future<Map<String, dynamic>> deployContract({
+    required String abi,
+    required String bytecode,
+    List<dynamic> constructorArgs = const [],
+    String network = 'hedera-testnet',
+    String? accountId,
+  }) async {
+    _logger.i('🚀 Deploying contract to $network');
+    try {
+      final response = await _dio.post(
+        '/deployment/deploy',
+        data: {
+          'abi': abi,
+          'bytecode': bytecode,
+          'constructorArgs': constructorArgs,
+          'network': network,
+          'accountId': accountId,
+        },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 90),
+          sendTimeout: const Duration(seconds: 15),
+        ),
+      );
+      _logger.i('✅ Deployment response: ${response.statusCode}');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('❌ Deployment failed: ${e.message}');
+      if (e.type == DioExceptionType.receiveTimeout) {
+        return {
+          'success': false,
+          'error': 'Deployment timeout (>90s). Backend may be slow or unreachable.',
+        };
+      }
+      if (e.response?.data is Map) {
+        return {
+          'success': false,
+          'error': e.response?.data['error'] ?? e.response?.data['message'] ?? e.message,
+        };
+      }
+      return {
+        'success': false,
+        'error': e.message ?? 'Deployment failed',
+      };
+    }
+  }
+
   Exception _handleError(DioException error) {
     if (error.response != null) {
       final message =
