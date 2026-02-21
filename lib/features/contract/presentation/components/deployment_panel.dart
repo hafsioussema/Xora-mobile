@@ -211,7 +211,7 @@ class _DeploymentPanelState extends State<DeploymentPanel> {
         abi: widget.abi!,
         bytecode: widget.bytecode!,
         constructorArgs: orderedArgs,
-        network: 'hedera-$_selectedNetwork',
+        network: _selectedNetwork == 'mainnet' ? 'hedera' : 'hedera-$_selectedNetwork',
         accountId: _walletAddress ?? widget.walletAccountId,
       );
 
