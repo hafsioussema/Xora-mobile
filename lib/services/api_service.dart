@@ -1,6 +1,8 @@
 /// Service API pour communiquer avec le backend
 /// Centralise toutes les requêtes HTTP
 
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
@@ -305,6 +307,74 @@ class ApiService {
     } on DioException catch (e) {
       _logger.e('AI Code Generation error: ${e.message}');
       throw _handleError(e);
+    }
+  }
+
+  /// Generate smart contract with real-time SSE streaming.
+  /// Yields events: { type: 'progress'|'complete'|'error', step, message, data? }
+  ///
+  /// Usage:
+  ///   await for (final event in _apiService.generateSmartContractStream(prompt)) {
+  ///     if (event['type'] == 'complete') { ... }
+  ///   }
+  Stream<Map<String, dynamic>> generateSmartContractStream(
+    String prompt, {
+    int maxIterations = 3,
+  }) async* {
+    final token = await _getAccessToken();
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+
+    // Step 1: Init streaming job (authenticated POST)
+    final initUri = Uri.parse('$baseUrl/integration/stream/init');
+    final initResponse = await http.post(
+      initUri,
+      headers: headers,
+      body: jsonEncode({'prompt': prompt, 'maxIterations': maxIterations}),
+    );
+    if (initResponse.statusCode != 200 && initResponse.statusCode != 201) {
+      throw Exception('Stream init failed (${initResponse.statusCode}): ${initResponse.body}');
+    }
+    final jobId = (jsonDecode(initResponse.body) as Map<String, dynamic>)['jobId'] as String;
+    _logger.i('🔑 SSE Stream job: $jobId');
+
+    // Step 2: Connect to SSE stream (no auth — jobId is a one-time token)
+    final sseUri = Uri.parse('$baseUrl/integration/stream/$jobId');
+    final client = http.Client();
+    try {
+      final request = http.Request('GET', sseUri)
+        ..headers['Accept'] = 'text/event-stream'
+        ..headers['Cache-Control'] = 'no-cache';
+
+      final streamed = await client.send(request);
+
+      String buffer = '';
+      await for (final chunk in streamed.stream.transform(utf8.decoder)) {
+        buffer += chunk;
+        final lines = buffer.split('\n');
+        buffer = lines.last; // keep incomplete line in buffer
+
+        for (final line in lines.sublist(0, lines.length - 1)) {
+          if (line.startsWith('data: ')) {
+            final dataStr = line.substring(6).trim();
+            if (dataStr.isEmpty) continue;
+            try {
+              final event = jsonDecode(dataStr) as Map<String, dynamic>;
+              yield event;
+              if (event['type'] == 'complete' || event['type'] == 'error') {
+                return;
+              }
+            } catch (_) {
+              // ignore malformed events
+            }
+          }
+        }
+      }
+    } finally {
+      client.close();
     }
   }
 

@@ -66,6 +66,8 @@ class _GenerateScreenState extends State<GenerateScreen>
     '🔬 Compiling & verifying...',
     '✨ Almost there...',
   ];
+  // Real-time SSE message (overrides fake cycling stages when streaming)
+  String? _streamingMessage;
 
   // Advanced customization (matches web)
   List<String> _enabledFeatures = [];
@@ -243,44 +245,57 @@ class _GenerateScreenState extends State<GenerateScreen>
     }
   }
 
-  // ─── AI Mode: Full end-to-end pipeline ───
+  // ─── AI Mode: Full end-to-end pipeline with SSE streaming ───
   void _handleAIGeneration(String prompt, {String? modifiedSummary}) async {
     setState(() {
       _isProcessing = true;
       _currentStep = 1;
       _processingStage = 0;
+      _streamingMessage = '🔌 Connecting to AI...';
       _selectedTemplate = null;
       _generatedCode = null;
       _codeGeneration = null;
     });
 
-    // Cycle through processing stages for visual feedback
-    _startProcessingStages();
+    final generationPrompt = modifiedSummary != null && modifiedSummary.isNotEmpty
+        ? 'Based on this refined description: $modifiedSummary\n\nOriginal prompt: $prompt'
+        : prompt;
 
     try {
-      // If user edited the summary, prepend it to the prompt for better context
-      final generationPrompt = modifiedSummary != null && modifiedSummary.isNotEmpty
-          ? 'Based on this refined description: $modifiedSummary\n\nOriginal prompt: $prompt'
-          : prompt;
-      final result = await _apiService.generateSmartContract(generationPrompt);
-      final response = CodeGenerationResponse.fromJson(result);
+      Map<String, dynamic>? completeData;
+
+      await for (final event in _apiService.generateSmartContractStream(generationPrompt)) {
+        if (!mounted) return;
+        final type = event['type'] as String? ?? '';
+        final message = event['message'] as String? ?? '';
+
+        if (type == 'progress') {
+          setState(() => _streamingMessage = message);
+        } else if (type == 'complete') {
+          completeData = event['data'] as Map<String, dynamic>?;
+        } else if (type == 'error') {
+          throw Exception(message);
+        }
+      }
 
       if (!mounted) return;
+      if (completeData == null) throw Exception('Stream ended without result');
+
+      final response = CodeGenerationResponse.fromJson(completeData);
 
       setState(() {
         _codeGeneration = response;
         _analysisData = response.analysis;
         _generatedCode = response.codeGeneration.code;
+        _streamingMessage = null;
 
-        // Extract security audit from integrated pipeline
         if (response.securityAudit != null) {
           _securityAudit = response.securityAudit;
         }
 
-        // Always show code result (matches web behavior)
         if (response.codeGeneration.code.isNotEmpty) {
           _selectedTemplate = _buildSyntheticTemplate(response);
-          _currentStep = 3; // Show code review (matches web)
+          _currentStep = 3;
         } else {
           _currentStep = 2;
         }
@@ -289,10 +304,12 @@ class _GenerateScreenState extends State<GenerateScreen>
 
       if (response.success) {
         if (!mounted) return;
+        final savedId = completeData['savedContractId'] as String?;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '✅ Contract generated in ${response.codeGeneration.totalIterations} iteration(s)!',
+              '✅ Contract generated in ${response.codeGeneration.totalIterations} iteration(s)!'
+              '${savedId != null ? ' (saved)' : ''}',
             ),
             backgroundColor: Colors.green.shade800,
           ),
@@ -313,6 +330,7 @@ class _GenerateScreenState extends State<GenerateScreen>
       if (!mounted) return;
       setState(() {
         _isProcessing = false;
+        _streamingMessage = null;
         _currentStep = 0;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1177,8 +1195,8 @@ Output ONLY valid JSON, NO additional text.''';
                     );
                   },
                   child: Text(
-                    _processingStages[_processingStage],
-                    key: ValueKey(_processingStage),
+                    _streamingMessage ?? _processingStages[_processingStage],
+                    key: ValueKey(_streamingMessage ?? _processingStage.toString()),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
