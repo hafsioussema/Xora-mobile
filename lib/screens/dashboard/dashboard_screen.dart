@@ -12,6 +12,7 @@ import '../../features/workflows/screens/workflows_screen.dart';
 import '../../features/nft/presentation/nft_generation_screen.dart';
 import '../../features/nft/presentation/my_collection_screen.dart';
 import '../../screens/explore/explore_screen.dart';
+import '../../screens/events/events_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -38,6 +39,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {'title': 'NFT Generator', 'desc': 'Create unique NFT artwork', 'icon': Icons.palette, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'beta'},
     {'title': 'My Collection', 'desc': 'Manage your NFT gallery', 'icon': Icons.collections, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'NFT Explorer', 'desc': 'Browse OpenSea Marketplace', 'icon': Icons.explore, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'new'},
+    {'title': 'Events', 'desc': 'NFT campaigns & rewards', 'icon': Icons.event, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'new'},
     {'title': 'AI News Bot', 'desc': 'Real-time blockchain summaries', 'icon': Icons.newspaper, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Web3 Chatbot', 'desc': 'Your personal crypto expert', 'icon': Icons.chat_bubble_outline, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Security Auditor', 'desc': 'Automated code auditing', 'icon': Icons.security, 'color': AppTheme.neonGreen, 'category': 'AI HUB', 'status': 'live'},
@@ -450,6 +452,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const ExploreScreen()),
+              );
+            } else if (action['title'] == 'Events') {
+               Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EventsScreen()),
               );
             }
           },
