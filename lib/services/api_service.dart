@@ -581,6 +581,32 @@ class ApiService {
     }
   }
 
+  /// Run audit on a stored contract by ID (persists result)
+  Future<Map<String, dynamic>> auditStoredContract(String contractId) async {
+    try {
+      final response = await _dio.post(
+        '/security-audit/audit/$contractId',
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Get audit history (contracts that have been audited)
+  Future<Map<String, dynamic>> getAuditHistory({int limit = 20, int skip = 0}) async {
+    try {
+      final response = await _dio.get(
+        '/security-audit/history',
+        queryParameters: {'limit': limit, 'skip': skip},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
   // ====== VISUAL EDITOR ======
 
   /// Parse Solidity code structure (functions, variables, events, etc.)

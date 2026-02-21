@@ -12,6 +12,7 @@ import '../../features/workflows/screens/workflows_screen.dart';
 import '../../features/nft/presentation/nft_generation_screen.dart';
 import '../../features/nft/presentation/my_collection_screen.dart';
 import '../../screens/explore/explore_screen.dart';
+import '../../screens/audit/security_audit_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -450,6 +451,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const ExploreScreen()),
+              );
+            } else if (action['title'] == 'Security Auditor') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SecurityAuditScreen()),
               );
             }
           },
