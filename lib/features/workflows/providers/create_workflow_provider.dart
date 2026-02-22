@@ -4,23 +4,31 @@ import '../models/workflow_model.dart';
 import '../repositories/workflow_repository.dart';
 import 'workflow_providers.dart';
 
-// State class for the creation wizard
+/// State class for the creation wizard — supports Telegram, WhatsApp and Discord
 class CreateWorkflowState {
   final int currentStep;
   final bool isLoading;
   final String? error;
   final List<TemplateModel> templates;
-  
+
   // Form Data
   final String name;
-  final String triggerType;
+  final String triggerType; // 'telegram' | 'whatsapp' | 'discord'
   final String? templateId;
-  final String telegramToken;
   final String prompt;
   final Map<String, dynamic> metadata;
   final bool googleSheetsConnected;
   final bool gmailConnected;
   final bool googleCalendarConnected;
+
+  // Platform-specific credentials
+  final String telegramToken;
+  final String twilioAccountSid;
+  final String twilioAuthToken;
+  final String whatsappNumber;
+  final String discordBotToken;
+  final String discordApplicationId;
+  final String discordPublicKey;
 
   CreateWorkflowState({
     this.currentStep = 0,
@@ -30,12 +38,18 @@ class CreateWorkflowState {
     this.name = '',
     this.triggerType = 'telegram',
     this.templateId,
-    this.telegramToken = '',
     this.prompt = '',
     this.metadata = const {},
     this.googleSheetsConnected = false,
     this.gmailConnected = false,
     this.googleCalendarConnected = false,
+    this.telegramToken = '',
+    this.twilioAccountSid = '',
+    this.twilioAuthToken = '',
+    this.whatsappNumber = '',
+    this.discordBotToken = '',
+    this.discordApplicationId = '',
+    this.discordPublicKey = '',
   });
 
   CreateWorkflowState copyWith({
@@ -46,27 +60,39 @@ class CreateWorkflowState {
     String? name,
     String? triggerType,
     String? templateId,
-    String? telegramToken,
     String? prompt,
     Map<String, dynamic>? metadata,
     bool? googleSheetsConnected,
     bool? gmailConnected,
     bool? googleCalendarConnected,
+    String? telegramToken,
+    String? twilioAccountSid,
+    String? twilioAuthToken,
+    String? whatsappNumber,
+    String? discordBotToken,
+    String? discordApplicationId,
+    String? discordPublicKey,
   }) {
     return CreateWorkflowState(
       currentStep: currentStep ?? this.currentStep,
       isLoading: isLoading ?? this.isLoading,
-      error: error, // Reset error on change unless explicitly passed
+      error: error,
       templates: templates ?? this.templates,
       name: name ?? this.name,
       triggerType: triggerType ?? this.triggerType,
       templateId: templateId ?? this.templateId,
-      telegramToken: telegramToken ?? this.telegramToken,
       prompt: prompt ?? this.prompt,
       metadata: metadata ?? this.metadata,
       googleSheetsConnected: googleSheetsConnected ?? this.googleSheetsConnected,
       gmailConnected: gmailConnected ?? this.gmailConnected,
       googleCalendarConnected: googleCalendarConnected ?? this.googleCalendarConnected,
+      telegramToken: telegramToken ?? this.telegramToken,
+      twilioAccountSid: twilioAccountSid ?? this.twilioAccountSid,
+      twilioAuthToken: twilioAuthToken ?? this.twilioAuthToken,
+      whatsappNumber: whatsappNumber ?? this.whatsappNumber,
+      discordBotToken: discordBotToken ?? this.discordBotToken,
+      discordApplicationId: discordApplicationId ?? this.discordApplicationId,
+      discordPublicKey: discordPublicKey ?? this.discordPublicKey,
     );
   }
 }
@@ -77,15 +103,16 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
 
   CreateWorkflowNotifier(this._repository, this._ref) : super(CreateWorkflowState());
 
+  /// Load templates for the currently selected platform
   Future<void> loadTemplates() async {
     state = state.copyWith(isLoading: true);
     try {
-      final templates = await _repository.getTemplates();
+      final templates = await _repository.getTemplates(platform: state.triggerType);
       state = state.copyWith(
         isLoading: false,
         templates: templates,
       );
-      
+
       // Auto-select first template if none selected
       if (templates.isNotEmpty && state.templateId == null) {
         selectTemplate(templates.first.id);
@@ -93,6 +120,19 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
     }
+  }
+
+  /// Switch platform and reload templates
+  Future<void> changePlatform(String platform) async {
+    if (platform == state.triggerType) return;
+
+    state = state.copyWith(
+      triggerType: platform,
+      templateId: null,
+      templates: [],
+      metadata: {},
+    );
+    await loadTemplates();
   }
 
   void nextStep() {
@@ -112,9 +152,8 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
   }
 
   void selectTemplate(String id) {
-    // Find template to load default config
     final template = state.templates.firstWhere((t) => t.id == id, orElse: () => state.templates.first);
-    
+
     final defaultMeta = <String, dynamic>{};
     for (var field in template.configFields) {
       if (field.defaultValue != null) {
@@ -138,8 +177,35 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
     state = state.copyWith(prompt: prompt);
   }
 
+  // Telegram
   void updateToken(String token) {
     state = state.copyWith(telegramToken: token);
+  }
+
+  // WhatsApp (Twilio)
+  void updateTwilioAccountSid(String sid) {
+    state = state.copyWith(twilioAccountSid: sid);
+  }
+
+  void updateTwilioAuthToken(String token) {
+    state = state.copyWith(twilioAuthToken: token);
+  }
+
+  void updateWhatsappNumber(String number) {
+    state = state.copyWith(whatsappNumber: number);
+  }
+
+  // Discord
+  void updateDiscordBotToken(String token) {
+    state = state.copyWith(discordBotToken: token);
+  }
+
+  void updateDiscordApplicationId(String id) {
+    state = state.copyWith(discordApplicationId: id);
+  }
+
+  void updateDiscordPublicKey(String key) {
+    state = state.copyWith(discordPublicKey: key);
   }
 
   void toggleGoogleSheetsConnection() {
@@ -154,31 +220,66 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
     state = state.copyWith(googleCalendarConnected: !state.googleCalendarConnected);
   }
 
+  /// Validate Step 3 fields based on platform
+  bool _hasValidCredentials() {
+    switch (state.triggerType) {
+      case 'whatsapp':
+        return state.twilioAccountSid.trim().isNotEmpty &&
+            state.twilioAuthToken.trim().isNotEmpty &&
+            state.whatsappNumber.trim().isNotEmpty;
+      case 'discord':
+        return state.discordBotToken.trim().isNotEmpty &&
+            state.discordApplicationId.trim().isNotEmpty &&
+            state.discordPublicKey.trim().isNotEmpty;
+      default: // telegram
+        return state.telegramToken.trim().isNotEmpty;
+    }
+  }
+
+  /// Create workflow with platform-specific metadata
   Future<WorkflowModel?> createWorkflow() async {
-    if (state.name.isEmpty || state.templateId == null || state.telegramToken.isEmpty) {
+    if (state.name.isEmpty || state.templateId == null || !_hasValidCredentials()) {
       state = state.copyWith(error: "Please fill all required fields");
       return null;
     }
 
     state = state.copyWith(isLoading: true);
     try {
+      final platformMeta = <String, dynamic>{
+        ...state.metadata,
+        'prompt': state.prompt,
+      };
+
+      // Add platform-specific credentials
+      switch (state.triggerType) {
+        case 'whatsapp':
+          platformMeta['twilioAccountSid'] = state.twilioAccountSid;
+          platformMeta['twilioAuthToken'] = state.twilioAuthToken;
+          platformMeta['whatsappNumber'] = state.whatsappNumber;
+          break;
+        case 'discord':
+          platformMeta['discordBotToken'] = state.discordBotToken;
+          platformMeta['discordApplicationId'] = state.discordApplicationId;
+          platformMeta['discordPublicKey'] = state.discordPublicKey;
+          break;
+        default: // telegram
+          platformMeta['telegramBotToken'] = state.telegramToken;
+          break;
+      }
+
       final data = {
         'name': state.name,
         'triggerType': state.triggerType,
         'templateId': state.templateId,
         'prompt': state.prompt,
-        'metadata': {
-          ...state.metadata,
-          'telegramBotToken': state.telegramToken,
-          'prompt': state.prompt,
-        }
+        'metadata': platformMeta,
       };
 
       final workflow = await _repository.createWorkflow(data);
-      
+
       // Refresh list
       _ref.refresh(workflowListProvider);
-      
+
       state = state.copyWith(isLoading: false);
       return workflow;
     } catch (e) {

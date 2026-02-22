@@ -94,15 +94,13 @@ class WorkflowRepository {
     }
   }
 
-  /// Récupérer les templates disponibles
-  Future<List<TemplateModel>> getTemplates() async {
+  /// Récupérer les templates disponibles pour une plateforme
+  Future<List<TemplateModel>> getTemplates({String platform = 'telegram'}) async {
     try {
       final response = await _apiService.get('/workflows/templates');
-      // The API returns { templates: { telegram: [], whatsapp: [] } }
-      // We'll focus on telegram for now as per requirements
       final data = response.data;
-      if (data['templates'] != null && data['templates']['telegram'] != null) {
-        return (data['templates']['telegram'] as List)
+      if (data['templates'] != null && data['templates'][platform] != null) {
+        return (data['templates'][platform] as List)
             .map((e) => TemplateModel.fromJson(e))
             .toList();
       }
