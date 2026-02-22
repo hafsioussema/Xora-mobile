@@ -1,0 +1,698 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/glass_button.dart';
+import '../../../widgets/glass_card.dart';
+import '../../../widgets/command_list_widget.dart';
+import '../../../widgets/animated_background.dart';
+import '../models/template_model.dart';
+import '../providers/create_workflow_provider.dart';
+
+class CreateWorkflowScreen extends ConsumerStatefulWidget {
+  const CreateWorkflowScreen({Key? key}) : super(key: key);
+
+  @override
+  ConsumerState<CreateWorkflowScreen> createState() => _CreateWorkflowScreenState();
+}
+
+class _CreateWorkflowScreenState extends ConsumerState<CreateWorkflowScreen> {
+  final PageController _pageController = PageController();
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() => ref.read(createWorkflowProvider.notifier).loadTemplates());
+  }
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _nextPage() {
+    final notifier = ref.read(createWorkflowProvider.notifier);
+    if (notifier.state.currentStep < 2) {
+      notifier.nextStep();
+      _pageController.nextPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    }
+  }
+
+  void _prevPage() {
+    final notifier = ref.read(createWorkflowProvider.notifier);
+    if (notifier.state.currentStep > 0) {
+      notifier.previousStep();
+      _pageController.previousPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    } else {
+      Navigator.pop(context);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(createWorkflowProvider);
+
+    return Scaffold(
+      backgroundColor: AppTheme.bgPrimary,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AnimatedBackground()),
+          SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(state.currentStep),
+                Expanded(
+                  child: PageView(
+                    controller: _pageController,
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      _Step1Setup(state: state),
+                      _Step2Configure(state: state),
+                      _Step3Deploy(state: state),
+                    ],
+                  ),
+                ),
+                _buildFooter(state),
+              ],
+            ),
+          ),
+
+          if (state.isLoading)
+            Container(
+              color: Colors.black54,
+              child: const Center(
+                child: CircularProgressIndicator(color: AppTheme.neonCyan),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeader(int currentStep) {
+    return Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back_ios, color: AppTheme.textSecondary, size: 20),
+                onPressed: _prevPage,
+              ),
+              Expanded(
+                child: Text(
+                  'New AI Agent',
+                  style: GoogleFonts.inter(
+                    color: AppTheme.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              const SizedBox(width: 40), // Balance back button
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              _buildStepIndicator(0, 'Setup', currentStep),
+              _buildStepLine(0, currentStep),
+              _buildStepIndicator(1, 'Config', currentStep),
+              _buildStepLine(1, currentStep),
+              _buildStepIndicator(2, 'Launch', currentStep),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepIndicator(int step, String label, int currentStep) {
+    final isActive = step == currentStep;
+    final isCompleted = step < currentStep;
+
+    return Expanded(
+      child: Column(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isCompleted || isActive ? AppTheme.neonCyan : Colors.transparent,
+              border: Border.all(
+                color: isCompleted || isActive ? AppTheme.neonCyan : AppTheme.glassBorder,
+              ),
+            ),
+            child: Center(
+              child: isCompleted
+                  ? const Icon(Icons.check, size: 16, color: Colors.black)
+                  : Text(
+                      '${step + 1}',
+                      style: TextStyle(
+                        color: isActive ? Colors.black : AppTheme.textSecondary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: isActive || isCompleted ? AppTheme.neonCyan : AppTheme.textSecondary,
+              fontSize: 12,
+              fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepLine(int step, int currentStep) {
+    final isCompleted = step < currentStep;
+    return Expanded(
+      child: Container(
+        height: 2,
+        color: isCompleted ? AppTheme.neonCyan : AppTheme.glassBorder,
+      ),
+    );
+  }
+
+  Widget _buildFooter(CreateWorkflowState state) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppTheme.glassBorder)),
+        color: AppTheme.glassBg,
+      ),
+      child: Row(
+        children: [
+          if (state.currentStep > 0)
+            Expanded(
+              child: GlassButton(
+                text: 'Back',
+                onPressed: _prevPage,
+                isOutlined: true,
+              ),
+            ),
+          if (state.currentStep > 0) const SizedBox(width: 16),
+          Expanded(
+            child: GlassButton(
+              text: state.currentStep == 2 ? 'Launch Agent' : 'Continue',
+              onPressed: () async {
+                if (state.currentStep == 2) {
+                  final result = await ref.read(createWorkflowProvider.notifier).createWorkflow();
+                  if (result != null && mounted) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Agent deployed successfully! 🚀')),
+                    );
+                  } else if (state.error != null && mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(state.error!)),
+                    );
+                  }
+                } else {
+                  _nextPage();
+                }
+              },
+              gradient: state.currentStep == 2
+                  ? const LinearGradient(colors: [AppTheme.neonGreen, AppTheme.neonCyan])
+                  : null,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Step1Setup extends ConsumerWidget {
+  final CreateWorkflowState state;
+
+  const _Step1Setup({required this.state});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(createWorkflowProvider.notifier);
+    
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Bot Identity',
+            style: GoogleFonts.inter(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            onChanged: notifier.updateName,
+            style: const TextStyle(color: AppTheme.textPrimary),
+            decoration: InputDecoration(
+              hintText: 'e.g. Support Assistant',
+              hintStyle: const TextStyle(color: AppTheme.textTertiary),
+              filled: true,
+              fillColor: AppTheme.glassBg,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppTheme.glassBorder),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppTheme.glassBorder),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Select Template',
+            style: GoogleFonts.inter(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          state.templates.isEmpty
+              ? const Center(child: Text('No templates found', style: TextStyle(color: AppTheme.textTertiary)))
+              : ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: state.templates.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                  itemBuilder: (context, index) {
+                    final tpl = state.templates[index];
+                    final isSelected = state.templateId == tpl.id;
+                    return GestureDetector(
+                      onTap: () => notifier.selectTemplate(tpl.id),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: isSelected ? AppTheme.neonCyan.withOpacity(0.1) : AppTheme.glassBg,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: isSelected ? AppTheme.neonCyan : AppTheme.glassBorder,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(tpl.icon, style: const TextStyle(fontSize: 24)),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    tpl.name,
+                                    style: GoogleFonts.inter(
+                                      color: AppTheme.textPrimary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    tpl.description,
+                                    style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (isSelected)
+                              const Icon(Icons.check_circle, color: AppTheme.neonCyan),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Step2Configure extends ConsumerWidget {
+  final CreateWorkflowState state;
+
+  const _Step2Configure({required this.state});
+
+  bool _shouldHideField(String? templateId, String key) {
+    if (templateId == null) return false;
+    
+    // Map of template IDs to fields that should be hidden
+    final hiddenFields = {
+      'telegram-faq': ['SHEET_NAME', 'sheetName'],
+      'telegram-lead-collector': ['SHEET_NAME', 'sheetName', 'NOTIFICATION_EMAIL', 'ADMIN_EMAIL'],
+      'telegram-appointment': ['NOTIFICATION_EMAIL'],
+    };
+
+    return hiddenFields[templateId]?.contains(key) ?? false;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(createWorkflowProvider.notifier);
+    final selectedTemplate = state.templates.isEmpty 
+        ? null 
+        : state.templates.firstWhere((t) => t.id == state.templateId, orElse: () => state.templates.first);
+
+    // If no templates loaded yet, show loading or empty
+    if (selectedTemplate == null) return const SizedBox();
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Configuration',
+            style: GoogleFonts.inter(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Customize your agent behavior below.',
+            style: TextStyle(color: AppTheme.textTertiary, fontSize: 13),
+          ),
+          const SizedBox(height: 24),
+          
+          if (selectedTemplate.configFields.isEmpty)
+             Column(
+               crossAxisAlignment: CrossAxisAlignment.start,
+               children: [
+                 const Text('System Prompt', style: TextStyle(color: AppTheme.textPrimary)),
+                 const SizedBox(height: 8),
+                 TextField(
+                   onChanged: notifier.updatePrompt,
+                   maxLines: 6,
+                   style: const TextStyle(color: AppTheme.textPrimary),
+                   decoration: InputDecoration(
+                     hintText: 'You are a helpful assistant...',
+                     hintStyle: const TextStyle(color: AppTheme.textTertiary),
+                     filled: true,
+                     fillColor: AppTheme.glassBg,
+                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                   ),
+                 ),
+               ],
+             )
+          else
+            ...selectedTemplate.configFields.map((field) {
+              // Skip hidden fields
+              if (_shouldHideField(state.templateId, field.key)) {
+                return const SizedBox.shrink();
+              }
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (field.type != 'commandList' && !field.requiresOAuth)
+                      Text(
+                        field.label,
+                        style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w500),
+                      ),
+                    if (field.type != 'commandList' && !field.requiresOAuth)
+                      const SizedBox(height: 8),
+                    
+                    _buildFieldInput(context, ref, field, notifier),
+                  ],
+                ),
+              );
+            }).toList(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFieldInput(
+    BuildContext context, 
+    WidgetRef ref, 
+    TemplateConfigField field, 
+    CreateWorkflowNotifier notifier
+  ) {
+    // 1. Dropdown (Select)
+    if (field.type == 'select' && field.options != null) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: AppTheme.glassBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.glassBorder),
+        ),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: state.metadata[field.key] ?? field.defaultValue ?? field.options!.first,
+            dropdownColor: AppTheme.cardSurface,
+            style: const TextStyle(color: AppTheme.textPrimary),
+            isExpanded: true,
+            icon: const Icon(Icons.arrow_drop_down, color: AppTheme.textSecondary),
+            items: field.options!.map((opt) {
+              return DropdownMenuItem(value: opt, child: Text(opt));
+            }).toList(),
+            onChanged: (val) {
+              if (val != null) notifier.updateMetadata(field.key, val);
+            },
+          ),
+        ),
+      );
+    }
+
+    // 2. OAuth Connection Buttons (Google Sheets, Calendar, Gmail)
+    if (field.requiresOAuth || ['googleSheet', 'googleCalendar', 'email'].contains(field.type)) {
+      if (field.requiresOAuth) {
+        bool isConnected = false;
+        VoidCallback onTap = () {};
+        String label = 'Connect';
+
+        if (field.oauthType == 'googleSheet') {
+          isConnected = state.googleSheetsConnected;
+          onTap = notifier.toggleGoogleSheetsConnection;
+          label = 'Connect Google Sheets';
+        } else if (field.oauthType == 'gmail') {
+          isConnected = state.gmailConnected;
+          onTap = notifier.toggleGmailConnection;
+          label = 'Connect Gmail';
+        } else if (field.oauthType == 'googleCalendar') {
+          isConnected = state.googleCalendarConnected;
+          onTap = notifier.toggleGoogleCalendarConnection;
+          label = 'Connect Google Calendar';
+        }
+
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: _ConnectButton(
+            label: label,
+            isConnected: isConnected,
+            onTap: () {
+               onTap();
+               if (!isConnected) {
+                 ScaffoldMessenger.of(context).showSnackBar(
+                   const SnackBar(content: Text('Connected to Google Account successfully')),
+                 );
+               }
+            },
+          ),
+        );
+      }
+    }
+
+    // 3. Command List
+    if (field.type == 'commandList') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            field.label,
+            style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w500),
+          ),
+           const SizedBox(height: 8),
+          CommandListWidget(
+            initialItems: (state.metadata[field.key] as List?) ?? (field.defaultValue as List?) ?? [],
+            onChanged: (items) => notifier.updateMetadata(field.key, items),
+          ),
+        ],
+      );
+    }
+
+    // 4. Text / Textarea / Number (Default)
+    final isTextArea = field.type == 'textarea';
+    return TextField(
+      onChanged: (val) => notifier.updateMetadata(field.key, val),
+      controller: TextEditingController(text: state.metadata[field.key]?.toString())
+        ..selection = TextSelection.fromPosition(
+          TextPosition(offset: (state.metadata[field.key]?.toString() ?? '').length)
+        ),
+      maxLines: isTextArea ? 4 : 1,
+      keyboardType: field.type == 'number' ? TextInputType.number : TextInputType.text,
+      style: const TextStyle(color: AppTheme.textPrimary),
+      decoration: InputDecoration(
+        hintText: field.placeholder,
+        hintStyle: const TextStyle(color: AppTheme.textTertiary),
+        filled: true,
+        fillColor: AppTheme.glassBg,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppTheme.glassBorder),
+        ),
+      ),
+    );
+  }
+}
+
+class _ConnectButton extends StatelessWidget {
+  final String label;
+  final bool isConnected;
+  final VoidCallback onTap;
+
+  const _ConnectButton({
+    Key? key,
+    required this.label,
+    required this.isConnected,
+    required this.onTap,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: isConnected ? null : onTap, // Disable tap if already connected
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+        decoration: BoxDecoration(
+          color: isConnected ? AppTheme.neonGreen.withOpacity(0.15) : AppTheme.glassBg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isConnected ? AppTheme.neonGreen.withOpacity(0.5) : AppTheme.neonCyan.withOpacity(0.5),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isConnected ? Icons.check_circle : Icons.link,
+              color: isConnected ? AppTheme.neonGreen : AppTheme.neonCyan,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              isConnected ? 'Connected' : label,
+              style: TextStyle(
+                color: isConnected ? AppTheme.neonGreen : AppTheme.neonCyan,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Step3Deploy extends ConsumerWidget {
+  final CreateWorkflowState state;
+
+  const _Step3Deploy({required this.state});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(createWorkflowProvider.notifier);
+    final templateName = state.templates.isEmpty 
+        ? 'Unknown' 
+        : state.templates.firstWhere((t) => t.id == state.templateId, orElse: () => state.templates.first).name;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppTheme.neonGreen.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.neonGreen.withOpacity(0.3)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.rocket_launch, color: AppTheme.neonGreen),
+                const SizedBox(width: 16),
+                const Expanded(
+                  child: Text(
+                    'Almost ready! Connect your Telegram bot to launch.',
+                    style: TextStyle(color: AppTheme.neonGreen, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Telegram Bot Token',
+            style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            onChanged: notifier.updateToken,
+            style: const TextStyle(color: AppTheme.textPrimary, fontFamily: 'Courier'),
+            decoration: InputDecoration(
+              hintText: '123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11',
+              hintStyle: const TextStyle(color: AppTheme.textTertiary),
+              filled: true,
+              fillColor: AppTheme.glassBg,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              prefixIcon: const Icon(Icons.vpn_key, color: AppTheme.textSecondary),
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Get this from @BotFather on Telegram',
+            style: TextStyle(color: AppTheme.textTertiary, fontSize: 12),
+          ),
+          const SizedBox(height: 32),
+          Text(
+            'Summary',
+            style: GoogleFonts.inter(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          GlassCard(
+            child: Column(
+              children: [
+                _buildSummaryRow('Name', state.name),
+                const Divider(color: AppTheme.glassBorder),
+                _buildSummaryRow('Platform', 'Telegram'),
+                const Divider(color: AppTheme.glassBorder),
+                _buildSummaryRow('Template', templateName),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: AppTheme.textSecondary)),
+          Text(value, style: const TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}

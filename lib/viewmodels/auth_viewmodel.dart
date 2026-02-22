@@ -35,7 +35,7 @@ class AuthViewModel extends ChangeNotifier {
       await Future.any([
         _repository.isAuthenticated().then((isAuth) async {
           if (isAuth) {
-            _user = await _repository.getCurrentUser();
+            _user = await _repository.getCurrentUser(forceRefresh: true);
             _isAuthenticated = true;
           } else {
             _isAuthenticated = false;

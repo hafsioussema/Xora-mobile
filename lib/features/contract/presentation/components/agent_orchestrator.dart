@@ -13,11 +13,15 @@ class AgentOrchestrator extends StatefulWidget {
 
 class _AgentOrchestratorState extends State<AgentOrchestrator> {
   final List<String> _logs = [];
+  final List<DateTime> _timestamps = [];
   
   @override
   void didUpdateWidget(AgentOrchestrator oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
+      // Clear old logs when a new generation starts
+      _logs.clear();
+      _timestamps.clear();
       _startSimulation();
     }
   }
@@ -35,7 +39,11 @@ class _AgentOrchestratorState extends State<AgentOrchestrator> {
     for (var event in events) {
       if (!mounted) return;
       await Future.delayed(1.seconds);
-      setState(() => _logs.insert(0, event));
+      if (!mounted) return;
+      setState(() {
+        _logs.insert(0, event);
+        _timestamps.insert(0, DateTime.now());
+      });
     }
   }
 
@@ -49,12 +57,12 @@ class _AgentOrchestratorState extends State<AgentOrchestrator> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.blue.withOpacity(0.1),
-            Colors.purple.withOpacity(0.1),
+            Colors.blue.withValues(alpha: 0.1),
+            Colors.purple.withValues(alpha: 0.1),
           ],
         ),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withOpacity(0.1)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -84,7 +92,7 @@ class _AgentOrchestratorState extends State<AgentOrchestrator> {
                   child: Row(
                     children: [
                       Text(
-                        '${DateTime.now().hour}:${DateTime.now().minute}:${DateTime.now().second}',
+                        '${_timestamps[index].hour.toString().padLeft(2, '0')}:${_timestamps[index].minute.toString().padLeft(2, '0')}:${_timestamps[index].second.toString().padLeft(2, '0')}',
                         style: const TextStyle(color: Colors.grey, fontSize: 10, fontFamily: 'JetBrainsMono'),
                       ),
                       const SizedBox(width: 8),

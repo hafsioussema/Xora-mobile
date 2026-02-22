@@ -1,9 +1,9 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
-import '../theme/app_theme.dart';
+import 'package:promptchain_mobile/theme/app_theme.dart';
 
 class AnimatedBackground extends StatefulWidget {
-  const AnimatedBackground({Key? key}) : super(key: key);
+  const AnimatedBackground({super.key});
 
   @override
   State<AnimatedBackground> createState() => _AnimatedBackgroundState();
@@ -14,28 +14,34 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
   late AnimationController _controller;
   final List<Particle> _particles = [];
   final Random _random = Random();
+  Size? _size;
 
-  // Configuration
-  final int numberOfParticles = 40;
-  final double connectionDistance = 120.0;
+  // Web-matched colors
+  final List<Color> _colors = [
+    const Color(0xFF00F0FF), // Neon Cyan
+    const Color(0xFF8B5CF6), // Neon Purple
+    const Color(0xFFFF006E), // Neon Magenta
+    const Color(0xFF00FF87), // Neon Green
+    const Color(0xFF3B82F6), // Neon Blue
+  ];
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(minutes: 2), // Long loop for smooth movement
+      duration: const Duration(seconds: 10), // Arbitrary, we just need ticks
     )..repeat();
 
-    // Initialize particles
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initParticles(MediaQuery.of(context).size);
-    });
+    _controller.addListener(_updateParticles);
   }
 
   void _initParticles(Size size) {
     _particles.clear();
-    for (int i = 0; i < numberOfParticles; i++) {
+    // Density: ~1 particle per 10000 sq pixels, capped at 50 for mobile perf
+    final count = min((size.width * size.height) / 10000, 50).floor();
+    
+    for (int i = 0; i < count; i++) {
       _particles.add(Particle(
         position: Offset(
           _random.nextDouble() * size.width,
@@ -45,9 +51,32 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
           (_random.nextDouble() - 0.5) * 0.5,
           (_random.nextDouble() - 0.5) * 0.5,
         ),
-        size: _random.nextDouble() * 3 + 1,
-        color: i % 2 == 0 ? AppTheme.primaryColor : AppTheme.secondaryColor,
+        radius: _random.nextDouble() * 2 + 1,
+        baseColor: _colors[_random.nextInt(_colors.length)],
+        opacity: _random.nextDouble() * 0.5 + 0.2,
+        pulse: _random.nextDouble() * pi * 2,
+        pulseSpeed: _random.nextDouble() * 0.05 + 0.02,
       ));
+    }
+  }
+
+  void _updateParticles() {
+    if (_size == null) return;
+    
+    for (var p in _particles) {
+      // Update position
+      p.position += p.velocity;
+      
+      // Update pulse
+      p.pulse += p.pulseSpeed;
+
+      // Bounce
+      if (p.position.dx < 0 || p.position.dx > _size!.width) {
+        p.velocity = Offset(-p.velocity.dx, p.velocity.dy);
+      }
+      if (p.position.dy < 0 || p.position.dy > _size!.height) {
+        p.velocity = Offset(p.velocity.dx, -p.velocity.dy);
+      }
     }
   }
 
@@ -59,20 +88,27 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      builder: (context, child) {
-        return SizedBox.expand(
-          child: CustomPaint(
-            painter: NeuralNetworkPainter(
-              particles: _particles,
-              connectionDistance: connectionDistance,
-              onSizeDetected: (size) {
-                 if (_particles.isEmpty) {
-                   _initParticles(size);
-                 }
-              },
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final newSize = Size(constraints.maxWidth, constraints.maxHeight);
+        if (_size != newSize) {
+          _size = newSize;
+          _initParticles(_size!);
+        }
+        
+        return Container(
+          color: AppTheme.bgPrimary, // Ensures consistent deep space background
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              return CustomPaint(
+                painter: ParticlePainter(
+                  particles: _particles,
+                  connectionDistance: 130.0,
+                ),
+                size: Size.infinite,
+              );
+            },
           ),
         );
       },
@@ -83,85 +119,67 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
 class Particle {
   Offset position;
   Offset velocity;
-  double size;
-  Color color;
+  double radius;
+  Color baseColor;
+  double opacity;
+  double pulse;
+  double pulseSpeed;
 
   Particle({
     required this.position,
     required this.velocity,
-    required this.size,
-    required this.color,
+    required this.radius,
+    required this.baseColor,
+    required this.opacity,
+    required this.pulse,
+    required this.pulseSpeed,
   });
-
-  void update(Size size) {
-    position += velocity;
-
-    // Bounce off edges
-    if (position.dx < 0 || position.dx > size.width) {
-      velocity = Offset(-velocity.dx, velocity.dy);
-    }
-    if (position.dy < 0 || position.dy > size.height) {
-      velocity = Offset(velocity.dx, -velocity.dy);
-    }
-  }
 }
 
-class NeuralNetworkPainter extends CustomPainter {
+class ParticlePainter extends CustomPainter {
   final List<Particle> particles;
   final double connectionDistance;
-  final Function(Size)? onSizeDetected;
 
-  NeuralNetworkPainter({
+  ParticlePainter({
     required this.particles,
     required this.connectionDistance,
-    this.onSizeDetected,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (onSizeDetected != null) {
-      onSizeDetected!(size);
-    }
-    // 1. Draw Mesh Connections
-    final paintLine = Paint()
-      ..strokeWidth = 0.5
-      ..style = PaintingStyle.stroke;
-
     for (int i = 0; i < particles.length; i++) {
-      // Update particle position first
-      particles[i].update(size);
+      final p = particles[i];
+      final pulseEffect = sin(p.pulse) * 0.3 + 1.0; // 0.7 to 1.3 scale
+      final currentRadius = p.radius * pulseEffect;
 
+      // Draw connections
       for (int j = i + 1; j < particles.length; j++) {
-        final distance = (particles[i].position - particles[j].position).distance;
+        final p2 = particles[j];
+        final dist = (p.position - p2.position).distance;
 
-        if (distance < connectionDistance) {
-          final opacity = (1 - (distance / connectionDistance)).clamp(0.0, 1.0);
-          paintLine.color = AppTheme.primaryAccent.withOpacity(opacity * 0.3);
-            canvas.drawLine(
-            particles[i].position,
-            particles[j].position,
-            paintLine,
-          );
+        if (dist < connectionDistance) {
+          final lineOpacity = (1 - (dist / connectionDistance)).clamp(0.0, 1.0) * 0.15;
+          final linePaint = Paint()
+            ..color = p.baseColor.withValues(alpha: lineOpacity)
+            ..strokeWidth = 0.5 + (lineOpacity * 1.5); // Thicker if closer
+          
+          canvas.drawLine(p.position, p2.position, linePaint);
         }
       }
-    }
 
-    // 2. Draw Particles
-    for (var particle in particles) {
-      final paintParticle = Paint()
-        ..color = particle.color.withOpacity(0.6)
-        ..style = PaintingStyle.fill;
-      
-      // Glow effect
-      final paintGlow = Paint()
-        ..color = particle.color.withOpacity(0.2)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
+      // Draw Glow
+      final glowPaint = Paint()
+        ..color = p.baseColor.withValues(alpha: p.opacity * 0.3 * pulseEffect)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+      canvas.drawCircle(p.position, currentRadius * 3, glowPaint);
 
-      canvas.drawCircle(particle.position, particle.size + 2, paintGlow);
-      canvas.drawCircle(particle.position, particle.size, paintParticle);
+      // Draw Core
+      final corePaint = Paint()
+        ..color = p.baseColor.withValues(alpha: p.opacity * pulseEffect);
+      canvas.drawCircle(p.position, currentRadius, corePaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant NeuralNetworkPainter oldDelegate) => true;
+  bool shouldRepaint(covariant ParticlePainter oldDelegate) => true;
 }

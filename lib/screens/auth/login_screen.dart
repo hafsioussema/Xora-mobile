@@ -1,5 +1,3 @@
-/// Écran de connexion - Ultra Modern Design
-
 import 'dart:ui'; // For ImageFilter
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';

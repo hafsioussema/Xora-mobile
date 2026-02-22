@@ -72,11 +72,13 @@ class AuthRepository {
   }
 
   /// Récupérer l'utilisateur actuel
-  Future<UserModel> getCurrentUser() async {
-    final userData = await _storageService.getUserData();
-    if (userData != null) {
-      final user = UserModel.fromJson(jsonDecode(userData));
-      return user;
+  Future<UserModel> getCurrentUser({bool forceRefresh = false}) async {
+    if (!forceRefresh) {
+      final userData = await _storageService.getUserData();
+      if (userData != null) {
+        final user = UserModel.fromJson(jsonDecode(userData));
+        return user;
+      }
     }
 
     final data = await _apiService.getCurrentUser();

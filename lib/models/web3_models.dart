@@ -43,7 +43,7 @@ class Web3VerifyRequest {
   }
 }
 
-/// Message SIWE (Sign-In with Ethereum) - EIP-4361
+/// Message SIWE (Sign-In with Hedera) - EIP-4361
 class SiweMessage {
   final String domain;
   final String address;
@@ -67,7 +67,7 @@ class SiweMessage {
 
   /// Génère le message au format EIP-4361
   String toMessage() {
-    return '$domain wants you to sign in with your Ethereum account:\n'
+    return '$domain wants you to sign in with your Hedera account:\n'
         '$address\n'
         '\n'
         '$statement\n'
@@ -91,10 +91,10 @@ class SiweMessage {
     return SiweMessage(
       domain: domain ?? 'promptchain.app',
       address: address,
-      statement: 'Sign in with Ethereum to PromptChain',
+      statement: 'Sign in with Hedera to PromptChain',
       uri: uri ?? 'https://promptchain.app',
       version: '1',
-      chainId: '1', // Ethereum Mainnet
+      chainId: '295', // Hedera Mainnet
       nonce: nonce,
       issuedAt: now,
     );
