@@ -69,8 +69,10 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
 
       // Extract meaningful error message
       String errorMessage = 'Erreur de connexion: ';
-      if (e.toString().contains('AppKit') || e.toString().contains('WalletConnect')) {
-        errorMessage += 'Impossible d\'ouvrir WalletConnect. Vérifiez votre connexion internet.';
+      if (e.toString().contains('AppKit') ||
+          e.toString().contains('WalletConnect')) {
+        errorMessage +=
+            'Impossible d\'ouvrir WalletConnect. Vérifiez votre connexion internet.';
       } else if (e.toString().contains('timeout')) {
         errorMessage += 'Délai d\'attente dépassé. Réessayez.';
       } else if (e.toString().contains('null')) {
@@ -97,7 +99,9 @@ class _WalletLoginButtonState extends State<WalletLoginButton> {
     final isConnecting = authVM.isWalletLoading;
 
     return OutlinedButton(
-      onPressed: isWebPlatform || isConnecting || authVM.isLoading ? null : _handleWalletLogin,
+      onPressed: isWebPlatform || isConnecting || authVM.isLoading
+          ? null
+          : _handleWalletLogin,
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
         side: const BorderSide(color: AppTheme.borderColor),

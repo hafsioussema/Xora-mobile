@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../features/workflows/screens/workflows_screen.dart';
 import '../../features/nft/presentation/nft_generation_screen.dart';
 import '../../features/nft/presentation/my_collection_screen.dart';
+import '../../features/trading_assistant/screens/trading_assistant_screen.dart';
 import '../../screens/explore/explore_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
@@ -445,6 +446,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const MyCollectionScreen()),
+              );
+            } else if (action['title'] == 'Trading Assistant') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const TradingAssistantScreen()),
               );
             } else if (action['title'] == 'NFT Explorer') {
                Navigator.push(

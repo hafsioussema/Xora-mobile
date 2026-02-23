@@ -1,8 +1,9 @@
-/// Service API pour communiquer avec le backend
-/// Centralise toutes les requêtes HTTP
+﻿/// Service API pour communiquer avec le backend
+/// Centralise toutes les requÃªtes HTTP
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logger/logger.dart';
 import '../models/auth_request_model.dart';
 import '../models/auth_response_model.dart';
@@ -15,14 +16,10 @@ class ApiService {
   late Logger _logger;
   late LocalStorageService _storageService;
 
-  // For iOS Simulator: use localhost or 127.0.0.1
-  // For Android Emulator: use 10.0.2.2
-  // For Physical Device: use your computer's local IP (192.168.1.124)
-  final String baseUrl = kIsWeb
-      ? 'http://localhost:3001/api'
-      : (defaultTargetPlatform == TargetPlatform.android
-          ? 'http://10.0.2.2:3001/api' // Android Emulator
-          : 'http://127.0.0.1:3001/api'); // iOS Simulator uses localhost
+  // API base URL priority:
+  // 1) API_BASE_URL from .env
+  // 2) Platform fallback (web/iOS simulator localhost, Android emulator 10.0.2.2)
+  late final String baseUrl = _resolveBaseUrl();
   
   factory ApiService() {
     return _instance;
@@ -34,10 +31,11 @@ class ApiService {
   }
 
   void _setupDio() {
-    _logger.i('🌐 API Base URL: $baseUrl');
+    _logger.i('API Base URL: $baseUrl');
     _dio = Dio(BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 30),
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 30),
       receiveTimeout: const Duration(seconds: 30),
       headers: {
         'Content-Type': 'application/json',
@@ -62,7 +60,7 @@ class ApiService {
         onError: (error, handler) async {
           _logger.e('Error: ${error.message}');
 
-          // Gérer les erreurs 401 (Unauthorized)
+          // GÃ©rer les erreurs 401 (Unauthorized)
           if (error.response?.statusCode == 401) {
             return handler.next(error);
           }
@@ -106,7 +104,7 @@ class ApiService {
     }
   }
 
-  /// Rafraîchir le token d'accès
+  /// RafraÃ®chir le token d'accÃ¨s
   Future<Map<String, dynamic>> refreshToken(String refreshToken) async {
     try {
       final response = await _dio.post(
@@ -120,13 +118,13 @@ class ApiService {
     }
   }
 
-  /// Déconnexion utilisateur
+  /// DÃ©connexion utilisateur
   Future<void> logout() async {
     try {
       await _dio.post('/auth/logout');
     } on DioException catch (e) {
-      // Pour le logout, on ignore les erreurs 401 (token expiré/invalide)
-      // car le but est d'invalider le token côté serveur
+      // Pour le logout, on ignore les erreurs 401 (token expirÃ©/invalide)
+      // car le but est d'invalider le token cÃ´tÃ© serveur
       if (e.response?.statusCode == 401) {
         _logger.w('Token already invalidated (401), proceeding with logout');
         return;
@@ -138,7 +136,7 @@ class ApiService {
 
   // ========== UTILISATEUR ==========
 
-  /// Obtenir le profil de l'utilisateur connecté
+  /// Obtenir le profil de l'utilisateur connectÃ©
   Future<Map<String, dynamic>> getCurrentUser() async {
     try {
       final response = await _dio.get('/users/me');
@@ -149,7 +147,7 @@ class ApiService {
     }
   }
 
-  /// Mettre à jour le profil utilisateur
+  /// Mettre Ã  jour le profil utilisateur
   Future<Map<String, dynamic>> updateProfile(Map<String, dynamic> data) async {
     try {
       final response = await _dio.put('/users/profile', data: data);
@@ -198,7 +196,7 @@ class ApiService {
     }
   }
 
-  /// Vérifier une signature Web3 et s'authentifier
+  /// VÃ©rifier une signature Web3 et s'authentifier
   Future<AuthResponse> verifyWeb3Signature(Web3VerifyRequest request) async {
     try {
       final response = await _dio.post(
@@ -214,7 +212,7 @@ class ApiService {
 
   // ========== WALLET LINKING (FLOW A) ==========
 
-  /// Obtenir un nonce pour lier un wallet au compte connecté
+  /// Obtenir un nonce pour lier un wallet au compte connectÃ©
   Future<Web3NonceResponse> getWalletLinkNonce(String walletAddress) async {
     try {
       final response = await _dio.get(
@@ -228,7 +226,7 @@ class ApiService {
     }
   }
 
-  /// Vérifier une signature Web3 et lier le wallet au compte connecté
+  /// VÃ©rifier une signature Web3 et lier le wallet au compte connectÃ©
   Future<Map<String, dynamic>> verifyWalletLink(Web3VerifyRequest request) async {
     try {
       final response = await _dio.post(
@@ -242,7 +240,7 @@ class ApiService {
     }
   }
 
-  /// Délier le wallet du compte connecté
+  /// DÃ©lier le wallet du compte connectÃ©
   Future<Map<String, dynamic>> unlinkWallet() async {
     try {
       final response = await _dio.post('/auth/wallet/disconnect');
@@ -271,7 +269,7 @@ class ApiService {
 
   // ========== GENERIC REST METHODS ==========
 
-  /// Effectuer une requête GET générique
+  /// Effectuer une requÃªte GET gÃ©nÃ©rique
   Future<Response> get(String path,
       {Map<String, dynamic>? queryParameters}) async {
     try {
@@ -284,7 +282,7 @@ class ApiService {
 
   // ========== AI CODE GENERATION (Phase 3) ==========
 
-  /// Generate smart contract using AI — end-to-end pipeline
+  /// Generate smart contract using AI â€” end-to-end pipeline
   /// POST /api/integration/analyze-and-generate
   Future<Map<String, dynamic>> generateSmartContract(
     String prompt, {
@@ -308,7 +306,7 @@ class ApiService {
     }
   }
 
-  /// Effectuer une requête POST générique
+  /// Effectuer une requÃªte POST gÃ©nÃ©rique
   Future<Response> post(String path, {dynamic data}) async {
     try {
       return await _dio.post(path, data: data);
@@ -331,7 +329,7 @@ class ApiService {
     }
   }
 
-  /// Effectuer une requête PUT générique
+  /// Effectuer une requÃªte PUT gÃ©nÃ©rique
   Future<Response> put(String path, {dynamic data}) async {
     try {
       return await _dio.put(path, data: data);
@@ -352,7 +350,7 @@ class ApiService {
     }
   }
 
-  /// Effectuer une requête PATCH générique
+  /// Effectuer une requÃªte PATCH gÃ©nÃ©rique
   Future<Response> patch(String path, {dynamic data}) async {
     try {
       return await _dio.patch(path, data: data);
@@ -419,7 +417,7 @@ class ApiService {
     }
   }
 
-  /// Effectuer une requête DELETE générique
+  /// Effectuer une requÃªte DELETE gÃ©nÃ©rique
   Future<Response> delete(String path, {dynamic data}) async {
     try {
       return await _dio.delete(path, data: data);
@@ -435,7 +433,7 @@ class ApiService {
     return await _storageService.getAccessToken();
   }
 
-  // ── Contract History ──
+  // â”€â”€ Contract History â”€â”€
 
   /// List all contracts (paginated)
   Future<Map<String, dynamic>> getContracts({int limit = 20, int skip = 0}) async {
@@ -564,11 +562,30 @@ class ApiService {
           error.response?.data['message'] ?? 'Une erreur s\'est produite';
       return Exception(message);
     } else if (error.type == DioExceptionType.connectionTimeout) {
-      return Exception('Délai d\'expiration de la connexion');
+      return Exception('Connection timeout to $baseUrl. Verify API server is running and reachable from this device.');
     } else if (error.type == DioExceptionType.receiveTimeout) {
-      return Exception('Délai d\'expiration de la réception');
+      return Exception('DÃ©lai d\'expiration de la rÃ©ception');
     } else {
-      return Exception(error.message ?? 'Erreur réseau inconnue');
+      return Exception(error.message ?? 'Erreur rÃ©seau inconnue');
     }
+  }
+
+  String _resolveBaseUrl() {
+    final envBaseUrl = dotenv.env['API_BASE_URL']?.trim();
+    if (envBaseUrl != null && envBaseUrl.isNotEmpty) {
+      return envBaseUrl;
+    }
+
+    if (kIsWeb) {
+      return 'http://localhost:3001/api';
+    }
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      // Android emulator maps host loopback to 10.0.2.2
+      return 'http://10.0.2.2:3001/api';
+    }
+
+    // iOS simulator can access host machine via localhost.
+    return 'http://localhost:3001/api';
   }
 }
