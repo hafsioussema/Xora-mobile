@@ -4,6 +4,7 @@ class TemplateModel {
   final String description;
   final String icon;
   final List<TemplateConfigField> configFields;
+  final bool supportsKnowledgeBase;
 
   TemplateModel({
     required this.id,
@@ -11,6 +12,7 @@ class TemplateModel {
     required this.description,
     required this.icon,
     this.configFields = const [],
+    this.supportsKnowledgeBase = false,
   });
 
   factory TemplateModel.fromJson(Map<String, dynamic> json) {
@@ -22,6 +24,7 @@ class TemplateModel {
       configFields: (json['configFields'] as List?)
           ?.map((e) => TemplateConfigField.fromJson(e))
           .toList() ?? [],
+      supportsKnowledgeBase: json['supportsKnowledgeBase'] as bool? ?? false,
     );
   }
 }

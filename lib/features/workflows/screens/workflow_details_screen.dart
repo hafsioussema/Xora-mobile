@@ -8,6 +8,7 @@ import '../models/workflow_model.dart';
 import '../providers/workflow_providers.dart';
 import '../widgets/execution_chart.dart';
 import '../widgets/stats_grid.dart';
+import '../widgets/knowledge_base_section.dart';
 
 /// Workflow Details Screen matching the Stitch "Advanced Workflow Analytics Dashboard".
 class WorkflowDetailsScreen extends ConsumerStatefulWidget {
@@ -75,7 +76,13 @@ class _WorkflowDetailsScreenState extends ConsumerState<WorkflowDetailsScreen> {
 
                   // ─── RECENT EXECUTIONS TABLE ───
                   _buildRecentExecutions(executionsAsync),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
+
+                  // ─── KNOWLEDGE BASE (RAG ONLY) ───
+                  if (workflow.templateId?.contains('rag') ?? false) ...[
+                    KnowledgeBaseSection(workflowId: workflow.id),
+                    const SizedBox(height: 24),
+                  ],
                 ],
               ),
             ),
