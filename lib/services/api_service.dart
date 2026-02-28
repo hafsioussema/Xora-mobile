@@ -703,6 +703,156 @@ class ApiService {
     }
   }
 
+  // ====== CROSS-CHAIN MIGRATION ======
+
+  /// Full migration pipeline: translate contract from one chain to another
+  Future<Map<String, dynamic>> migrateContract({
+    required String sourceCode,
+    required String targetChain,
+    String? sourceChain,
+    bool preserveComments = true,
+    bool optimizeForTarget = true,
+    bool includeTests = false,
+    String? customInstructions,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/migration/migrate',
+        data: {
+          'sourceCode': sourceCode,
+          'targetChain': targetChain,
+          if (sourceChain != null) 'sourceChain': sourceChain,
+          'preserveComments': preserveComments,
+          'optimizeForTarget': optimizeForTarget,
+          'includeTests': includeTests,
+          if (customInstructions != null) 'customInstructions': customInstructions,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 180)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Migration error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Detect source blockchain from code
+  Future<Map<String, dynamic>> detectChain(String sourceCode) async {
+    try {
+      final response = await _dio.post(
+        '/migration/detect',
+        data: {'sourceCode': sourceCode},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Chain detection error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Check compatibility between two chains
+  Future<Map<String, dynamic>> checkCompatibility(
+    String sourceChain,
+    String targetChain, {
+    String? sourceCode,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/migration/compatibility',
+        data: {
+          'sourceChain': sourceChain,
+          'targetChain': targetChain,
+          if (sourceCode != null) 'sourceCode': sourceCode,
+        },
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Compatibility check error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get all supported blockchains
+  Future<Map<String, dynamic>> getSupportedChains() async {
+    try {
+      final response = await _dio.get('/migration/chains');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Get chains error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  // ====== AI EDIT (for Audit Fix) ======
+
+  /// AI-assisted code editing for fixing vulnerabilities
+  Future<Map<String, dynamic>> aiEditCode(
+    String code,
+    String instruction, {
+    Map<String, int>? selection,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/ai-edit',
+        data: {
+          'code': code,
+          'instruction': instruction,
+          if (selection != null) 'selection': selection,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('AI Edit error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Re-audit with context about fixed vulnerabilities
+  Future<Map<String, dynamic>> reAuditContract(
+    String code, {
+    String? contractName,
+    bool forceRefresh = true,
+    List<Map<String, String>>? fixedVulnerabilities,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/security-audit/audit',
+        data: {
+          'code': code,
+          if (contractName != null) 'contractName': contractName,
+          'forceRefresh': forceRefresh,
+          if (fixedVulnerabilities != null) 'fixedVulnerabilities': fixedVulnerabilities,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Re-audit error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Update contract code in database
+  Future<void> updateContractCode(
+    String contractId,
+    String code, {
+    String? contractName,
+  }) async {
+    try {
+      await _dio.put(
+        '/contracts/$contractId/code',
+        data: {
+          'solidityCode': code,
+          if (contractName != null) 'contractName': contractName,
+        },
+      );
+    } on DioException catch (e) {
+      _logger.e('Update contract code error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   Exception _handleError(DioException error) {
     if (error.response != null) {
       final message =

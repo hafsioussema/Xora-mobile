@@ -31,6 +31,25 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
   bool _isAuditing = false;
   int _auditStage = 0; // 0-4
   String? _error;
+  String? _contractName;
+  String? _selectedContractId;
+
+  // ── Edit / Fix state ──
+  bool _isEditMode = false;
+  final TextEditingController _editCodeController = TextEditingController();
+  String? _preEditCode;
+  List<String> _fixHistory = [];
+  String? _aiFixLoading; // vulnId or 'custom' or 'all'
+  final TextEditingController _fixInstructionCtrl = TextEditingController();
+  bool _showAiBar = false;
+  Map<String, dynamic>? _compileResult;
+  bool _compileLoading = false;
+  String? _lastFixExplanation;
+  int _fixedCount = 0;
+  Set<String> _fixedVulnIds = {};
+
+  // ── Pending Suggestion ──
+  Map<String, dynamic>? _pendingSuggestion;
 
   // ── Animation ──
   late AnimationController _scoreAnimCtrl;
@@ -64,6 +83,8 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
   @override
   void dispose() {
     _codeController.dispose();
+    _editCodeController.dispose();
+    _fixInstructionCtrl.dispose();
     _scoreAnimCtrl.dispose();
     _pulseCtrl.dispose();
     super.dispose();
@@ -144,7 +165,355 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
       _auditResult = null;
       _error = null;
       _auditStage = 0;
+      _isEditMode = false;
+      _fixedVulnIds = {};
+      _fixedCount = 0;
+      _pendingSuggestion = null;
+      _lastFixExplanation = null;
+      _compileResult = null;
+      _showAiBar = false;
+      _contractName = null;
+      _selectedContractId = null;
     });
+  }
+
+  // ── Edit Mode ──
+  void _enterEditMode() {
+    final code = _codeController.text.trim();
+    if (code.isEmpty) return;
+    setState(() {
+      _editCodeController.text = code;
+      _preEditCode = code;
+      _fixHistory = [code];
+      _isEditMode = true;
+      _compileResult = null;
+      _lastFixExplanation = null;
+      _fixedCount = 0;
+      _fixedVulnIds = {};
+      _pendingSuggestion = null;
+    });
+    _showSnack('Edit mode enabled');
+  }
+
+  void _exitEditMode() {
+    setState(() {
+      _isEditMode = false;
+      _showAiBar = false;
+      _compileResult = null;
+      _lastFixExplanation = null;
+      _pendingSuggestion = null;
+    });
+  }
+
+  void _undoFix() {
+    if (_fixHistory.length <= 1) return;
+    final prev = _fixHistory[_fixHistory.length - 2];
+    setState(() {
+      _editCodeController.text = prev;
+      _fixHistory = _fixHistory.sublist(0, _fixHistory.length - 1);
+      _lastFixExplanation = null;
+      _fixedVulnIds = {};
+      _pendingSuggestion = null;
+    });
+    _showSnack('Undo applied');
+  }
+
+  void _resetEdits() {
+    if (_preEditCode == null) return;
+    setState(() {
+      _editCodeController.text = _preEditCode!;
+      _fixHistory = [_preEditCode!];
+      _compileResult = null;
+      _lastFixExplanation = null;
+      _fixedCount = 0;
+      _fixedVulnIds = {};
+      _pendingSuggestion = null;
+    });
+    _showSnack('All edits reverted');
+  }
+
+  // ── AI Fix per vulnerability ──
+  Future<void> _handleFixVuln(Vulnerability vuln) async {
+    if (_aiFixLoading != null) return;
+    final code = _isEditMode ? _editCodeController.text : _codeController.text.trim();
+    if (code.isEmpty) return;
+
+    if (!_isEditMode) {
+      setState(() {
+        _editCodeController.text = code;
+        _preEditCode = code;
+        _fixHistory = [code];
+        _isEditMode = true;
+        _fixedVulnIds = {};
+      });
+    }
+
+    setState(() {
+      _aiFixLoading = vuln.id;
+      _lastFixExplanation = null;
+      _pendingSuggestion = null;
+    });
+
+    try {
+      final instruction =
+          'Fix ONLY the following vulnerability: "${vuln.title}". ${vuln.recommendation}. The issue is: ${vuln.description}. IMPORTANT: Do NOT fix any other issues — only this specific vulnerability.';
+      final selection = vuln.lineNumbers.isNotEmpty
+          ? {'startLine': vuln.lineNumbers.reduce(min), 'endLine': vuln.lineNumbers.reduce(max)}
+          : null;
+
+      final result = await ApiService().aiEditCode(code, instruction, selection: selection?.map((k, v) => MapEntry(k, v)));
+      final editedCode = result['editedCode'] as String? ?? code;
+      final explanation = result['explanation'] as String? ?? '';
+
+      // Safety check
+      final originalLineCount = code.split('\n').length;
+      final fixedLineCount = editedCode.split('\n').length;
+      if (fixedLineCount < originalLineCount * 0.5) {
+        _showSnack('AI returned truncated code. Fix rejected.', isError: true);
+        return;
+      }
+
+      setState(() {
+        _pendingSuggestion = {
+          'vulnId': vuln.id,
+          'vulnTitle': vuln.title,
+          'originalCode': code,
+          'suggestedCode': editedCode,
+          'explanation': explanation,
+        };
+      });
+      _showSnack('AI suggestion ready for: ${vuln.title}');
+    } catch (e) {
+      _showSnack('Fix failed: $e', isError: true);
+    } finally {
+      setState(() => _aiFixLoading = null);
+    }
+  }
+
+  void _acceptSuggestion() {
+    if (_pendingSuggestion == null) return;
+    final newCode = _pendingSuggestion!['suggestedCode'] as String;
+    final vulnId = _pendingSuggestion!['vulnId'] as String;
+    final vulnTitle = _pendingSuggestion!['vulnTitle'] as String;
+    final explanation = _pendingSuggestion!['explanation'] as String;
+
+    setState(() {
+      _editCodeController.text = newCode;
+      _codeController.text = newCode;
+      _fixHistory = [..._fixHistory, newCode];
+      _lastFixExplanation = explanation;
+      _fixedCount++;
+      _fixedVulnIds = {..._fixedVulnIds, vulnId};
+      _compileResult = null;
+      _pendingSuggestion = null;
+    });
+    _showSnack('Applied fix: $vulnTitle');
+
+    if (_selectedContractId != null) {
+      ApiService().updateContractCode(_selectedContractId!, newCode, contractName: _contractName).catchError((_) {});
+    }
+  }
+
+  void _rejectSuggestion() {
+    setState(() => _pendingSuggestion = null);
+    _showSnack('Suggestion rejected');
+  }
+
+  // ── Custom AI instruction ──
+  Future<void> _handleCustomFix() async {
+    if (_fixInstructionCtrl.text.trim().isEmpty || _aiFixLoading != null) return;
+    final code = _isEditMode ? _editCodeController.text : _codeController.text.trim();
+    if (code.isEmpty) return;
+
+    if (!_isEditMode) {
+      setState(() {
+        _editCodeController.text = code;
+        _preEditCode = code;
+        _fixHistory = [code];
+        _isEditMode = true;
+      });
+    }
+
+    setState(() {
+      _aiFixLoading = 'custom';
+      _lastFixExplanation = null;
+    });
+
+    try {
+      final result = await ApiService().aiEditCode(code, _fixInstructionCtrl.text.trim());
+      final editedCode = result['editedCode'] as String? ?? code;
+      final explanation = result['explanation'] as String? ?? '';
+
+      setState(() {
+        _editCodeController.text = editedCode;
+        _codeController.text = editedCode;
+        _fixHistory = [..._fixHistory, editedCode];
+        _lastFixExplanation = explanation;
+        _fixedCount++;
+        _fixInstructionCtrl.clear();
+        _compileResult = null;
+      });
+      _showSnack('AI fix applied');
+    } catch (e) {
+      _showSnack('Fix failed: $e', isError: true);
+    } finally {
+      setState(() => _aiFixLoading = null);
+    }
+  }
+
+  // ── Compile Check ──
+  Future<void> _handleCompileCheck() async {
+    final code = _isEditMode ? _editCodeController.text : _codeController.text.trim();
+    if (code.isEmpty) return;
+    setState(() => _compileLoading = true);
+    try {
+      final result = await ApiService().compileCheck(code);
+      setState(() => _compileResult = result);
+      final success = result['success'] as bool? ?? false;
+      if (success) {
+        _showSnack('Compilation successful ✓');
+      } else {
+        final errors = result['errors'] as List<dynamic>? ?? [];
+        _showSnack('${errors.length} compilation error(s)', isError: true);
+      }
+    } catch (e) {
+      _showSnack('Compile check failed: $e', isError: true);
+    } finally {
+      setState(() => _compileLoading = false);
+    }
+  }
+
+  // ── Re-Audit ──
+  Future<void> _handleReAudit() async {
+    final code = _isEditMode ? _editCodeController.text : _codeController.text.trim();
+    if (code.isEmpty) return;
+
+    final fixedVulnRefs = _auditResult != null
+        ? _auditResult!.vulnerabilities
+            .where((v) => _fixedVulnIds.contains(v.id))
+            .map((v) => {'category': v.category, 'title': v.title, 'description': v.description})
+            .toList()
+        : <Map<String, String>>[];
+
+    setState(() {
+      _codeController.text = code;
+      _isAuditing = true;
+      _auditResult = null;
+      _error = null;
+      _auditStage = 0;
+    });
+
+    try {
+      setState(() => _auditStage = 0);
+      await Future.delayed(const Duration(milliseconds: 400));
+      setState(() => _auditStage = 1);
+      await Future.delayed(const Duration(milliseconds: 800));
+      setState(() => _auditStage = 2);
+
+      final json = await ApiService().reAuditContract(
+        code,
+        contractName: _contractName ?? 'Unknown',
+        fixedVulnerabilities: fixedVulnRefs.isNotEmpty ? fixedVulnRefs : null,
+      );
+      final result = SecurityAuditResult.fromJson(json);
+
+      setState(() => _auditStage = 3);
+      await Future.delayed(const Duration(milliseconds: 500));
+      setState(() => _auditStage = 4);
+      await Future.delayed(const Duration(milliseconds: 300));
+
+      setState(() {
+        _auditResult = result;
+        _preEditCode = code;
+        _fixHistory = [code];
+        _fixedCount = 0;
+        _compileResult = null;
+        _lastFixExplanation = null;
+        _fixedVulnIds = {};
+        _pendingSuggestion = null;
+      });
+      _scoreAnimCtrl.forward(from: 0);
+      _showSnack('Re-audit complete — Score: ${result.overallScore}/100');
+    } catch (e) {
+      setState(() => _error = e.toString());
+      _showSnack('Re-audit failed', isError: true);
+    } finally {
+      if (mounted) setState(() => _isAuditing = false);
+    }
+  }
+
+  // ── Fix All ──
+  Future<void> _handleFixAll() async {
+    if (_auditResult == null || _aiFixLoading != null) return;
+    final vulns = List<Vulnerability>.from(_auditResult!.vulnerabilities)
+      ..sort((a, b) => _sevRank(b.severity) - _sevRank(a.severity));
+    if (vulns.isEmpty) return;
+
+    var code = _isEditMode ? _editCodeController.text : _codeController.text.trim();
+    if (code.isEmpty) return;
+
+    if (!_isEditMode) {
+      setState(() {
+        _editCodeController.text = code;
+        _preEditCode = code;
+        _fixHistory = [code];
+        _isEditMode = true;
+      });
+    }
+
+    setState(() => _aiFixLoading = 'all');
+    int fixed = 0;
+    final originalLineCount = code.split('\n').length;
+    final newFixedIds = Set<String>.from(_fixedVulnIds);
+
+    for (final vuln in vulns) {
+      try {
+        final instruction =
+            'Fix ONLY the following vulnerability: "${vuln.title}". ${vuln.recommendation}. The issue is: ${vuln.description}. IMPORTANT: Do NOT fix any other issues — only this specific one.';
+        final selection = vuln.lineNumbers.isNotEmpty
+            ? {'startLine': vuln.lineNumbers.reduce(min), 'endLine': vuln.lineNumbers.reduce(max)}
+            : null;
+
+        final result = await ApiService().aiEditCode(code, instruction, selection: selection?.map((k, v) => MapEntry(k, v)));
+        final editedCode = result['editedCode'] as String? ?? code;
+        final fixedLineCount = editedCode.split('\n').length;
+        if (fixedLineCount < originalLineCount * 0.5) continue;
+
+        code = editedCode;
+        newFixedIds.add(vuln.id);
+        fixed++;
+      } catch (_) {}
+    }
+
+    setState(() {
+      _editCodeController.text = code;
+      _codeController.text = code;
+      _fixHistory = [..._fixHistory, code];
+      _fixedCount += fixed;
+      _fixedVulnIds = newFixedIds;
+      _pendingSuggestion = null;
+      _lastFixExplanation = 'Auto-fixed $fixed/${vulns.length} vulnerabilities';
+      _compileResult = null;
+      _aiFixLoading = null;
+    });
+    _showSnack('Auto-fixed $fixed/${vulns.length} vulnerabilities');
+  }
+
+  List<Vulnerability> get _activeVulnerabilities {
+    if (_auditResult == null) return [];
+    if (!_isEditMode) return _auditResult!.vulnerabilities;
+    return _auditResult!.vulnerabilities.where((v) => !_fixedVulnIds.contains(v.id)).toList();
+  }
+
+  void _showSnack(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? const Color(0xFFEF4444) : AppTheme.neonGreen.withOpacity(0.9),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   // ── Colors ──
@@ -723,6 +1092,52 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // ── Edit / Fix Toolbar ──
+          _buildEditToolbar(),
+          const SizedBox(height: 12),
+
+          // ── Pending Suggestion Panel ──
+          if (_pendingSuggestion != null) ...[
+            _buildSuggestionPanel(),
+            const SizedBox(height: 12),
+          ],
+
+          // ── AI Custom Fix Bar ──
+          if (_showAiBar) ...[
+            _buildAiFixBar(),
+            const SizedBox(height: 12),
+          ],
+
+          // ── Compile Result ──
+          if (_compileResult != null) ...[
+            _buildCompileResultCard(),
+            const SizedBox(height: 12),
+          ],
+
+          // ── Last fix explanation ──
+          if (_lastFixExplanation != null) ...[
+            GlassCard(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  const Icon(Icons.auto_fix_high, size: 14, color: Color(0xFF22C55E)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_lastFixExplanation!,
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF22C55E), height: 1.3)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+
+          // ── Edit Stats Bar ──
+          if (_isEditMode) ...[
+            _buildEditStatsBar(),
+            const SizedBox(height: 12),
+          ],
+
           // Score card
           _buildScoreCard(audit),
           const SizedBox(height: 16),
@@ -753,6 +1168,12 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
           _buildSummaryCard(audit),
           const SizedBox(height: 16),
 
+          // ── Edit mode: code editor ──
+          if (_isEditMode) ...[
+            _buildEditCodePanel(),
+            const SizedBox(height: 16),
+          ],
+
           // Actions
           Row(
             children: [
@@ -760,12 +1181,7 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
                 child: GestureDetector(
                   onTap: () {
                     _copyReport(audit);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: const Text('Report copied!'),
-                        backgroundColor: AppTheme.neonGreen.withOpacity(0.9),
-                      ),
-                    );
+                    _showSnack('Report copied!');
                   },
                   child: GlassCard(
                     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -804,6 +1220,364 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
             ],
           ),
           const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  Edit / Fix Toolbar
+  // ═══════════════════════════════════════════════════════════
+  Widget _buildEditToolbar() {
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          // Edit Mode Toggle
+          _toolbarBtn(
+            icon: _isEditMode ? Icons.edit_off : Icons.edit,
+            label: _isEditMode ? 'Exit Edit' : 'Edit & Fix',
+            color: _isEditMode ? const Color(0xFFF97316) : AppTheme.neonGreen,
+            onTap: _isEditMode ? _exitEditMode : _enterEditMode,
+          ),
+          // AI Fix Bar toggle
+          if (_isEditMode)
+            _toolbarBtn(
+              icon: Icons.smart_toy,
+              label: _showAiBar ? 'Hide AI' : 'AI Fix',
+              color: const Color(0xFF8B5CF6),
+              onTap: () => setState(() => _showAiBar = !_showAiBar),
+            ),
+          // Fix All
+          if (_isEditMode && _auditResult != null && _auditResult!.vulnerabilities.isNotEmpty)
+            _toolbarBtn(
+              icon: Icons.auto_fix_high,
+              label: _aiFixLoading == 'all' ? 'Fixing...' : 'Fix All',
+              color: const Color(0xFFEC4899),
+              onTap: _aiFixLoading != null ? null : _handleFixAll,
+            ),
+          // Compile Check
+          if (_isEditMode)
+            _toolbarBtn(
+              icon: Icons.build_circle,
+              label: _compileLoading ? 'Checking...' : 'Compile',
+              color: const Color(0xFF3B82F6),
+              onTap: _compileLoading ? null : _handleCompileCheck,
+            ),
+          // Re-audit
+          if (_isEditMode)
+            _toolbarBtn(
+              icon: Icons.replay,
+              label: 'Re-Audit',
+              color: const Color(0xFF14B8A6),
+              onTap: _isAuditing ? null : _handleReAudit,
+            ),
+          // Undo
+          if (_isEditMode && _fixHistory.length > 1)
+            _toolbarBtn(
+              icon: Icons.undo,
+              label: 'Undo',
+              color: Colors.white38,
+              onTap: _undoFix,
+            ),
+          // Reset
+          if (_isEditMode)
+            _toolbarBtn(
+              icon: Icons.restart_alt,
+              label: 'Reset',
+              color: const Color(0xFFEF4444),
+              onTap: _resetEdits,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbarBtn({
+    required IconData icon,
+    required String label,
+    required Color color,
+    VoidCallback? onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: color.withOpacity(onTap == null ? 0.05 : 0.1),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withOpacity(onTap == null ? 0.1 : 0.25)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: color.withOpacity(onTap == null ? 0.3 : 0.9)),
+            const SizedBox(width: 4),
+            Text(label,
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600,
+                color: color.withOpacity(onTap == null ? 0.3 : 0.9))),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  Edit Stats Bar
+  // ═══════════════════════════════════════════════════════════
+  Widget _buildEditStatsBar() {
+    final remaining = _activeVulnerabilities.length;
+    final total = _auditResult?.vulnerabilities.length ?? 0;
+    return GlassCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          const Icon(Icons.analytics, size: 13, color: Colors.white38),
+          const SizedBox(width: 6),
+          Text('$_fixedCount fixed', style: const TextStyle(fontSize: 10, color: Color(0xFF22C55E), fontWeight: FontWeight.w600)),
+          const SizedBox(width: 12),
+          Text('$remaining/$total remaining', style: const TextStyle(fontSize: 10, color: Colors.white38)),
+          const SizedBox(width: 12),
+          Text('${_fixHistory.length - 1} edits', style: const TextStyle(fontSize: 10, color: Colors.white24)),
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  AI Custom Fix Bar
+  // ═══════════════════════════════════════════════════════════
+  Widget _buildAiFixBar() {
+    return GlassCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.smart_toy, size: 13, color: Color(0xFF8B5CF6)),
+              const SizedBox(width: 6),
+              const Text('AI Fix Instruction',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.03),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.15)),
+            ),
+            child: TextField(
+              controller: _fixInstructionCtrl,
+              style: const TextStyle(fontSize: 12, color: Colors.white, fontFamily: 'monospace'),
+              maxLines: 2,
+              decoration: InputDecoration(
+                hintText: 'Describe what you want AI to fix...',
+                hintStyle: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.2)),
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.all(10),
+                suffixIcon: GestureDetector(
+                  onTap: _aiFixLoading == null ? _handleCustomFix : null,
+                  child: Container(
+                    margin: const EdgeInsets.all(4),
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF8B5CF6).withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: _aiFixLoading == 'custom'
+                        ? const SizedBox(width: 16, height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF8B5CF6)))
+                        : const Icon(Icons.send, size: 16, color: Color(0xFF8B5CF6)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  Pending Suggestion Panel
+  // ═══════════════════════════════════════════════════════════
+  Widget _buildSuggestionPanel() {
+    final suggestion = _pendingSuggestion!;
+    return GlassCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.lightbulb, size: 14, color: Color(0xFFF59E0B)),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text('AI Suggestion: ${suggestion['vulnTitle']}',
+                  style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFF59E0B))),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (suggestion['explanation'] != null && (suggestion['explanation'] as String).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(suggestion['explanation'] as String,
+                style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.5), height: 1.3)),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: _acceptSuggestion,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Color(0xFF22C55E), Color(0xFF14B8A6)]),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(Icons.check, size: 14, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text('Accept', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: GestureDetector(
+                  onTap: _rejectSuggestion,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEF4444).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFEF4444).withOpacity(0.3)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(Icons.close, size: 14, color: Color(0xFFEF4444)),
+                        SizedBox(width: 4),
+                        Text('Reject', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFEF4444))),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  Compile Result Card
+  // ═══════════════════════════════════════════════════════════
+  Widget _buildCompileResultCard() {
+    final success = _compileResult!['success'] as bool? ?? false;
+    final errors = _compileResult!['errors'] as List<dynamic>? ?? [];
+    final warnings = _compileResult!['warnings'] as List<dynamic>? ?? [];
+    final color = success ? const Color(0xFF22C55E) : const Color(0xFFEF4444);
+
+    return GlassCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(success ? Icons.check_circle : Icons.error, size: 14, color: color),
+              const SizedBox(width: 6),
+              Text(success ? 'Compilation Successful' : 'Compilation Failed',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+              const Spacer(),
+              GestureDetector(
+                onTap: () => setState(() => _compileResult = null),
+                child: const Icon(Icons.close, size: 14, color: Colors.white24),
+              ),
+            ],
+          ),
+          if (!success && errors.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ...errors.take(5).map((e) => Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '• ${e is Map ? e['message'] ?? e.toString() : e.toString()}',
+                style: const TextStyle(fontSize: 10, color: Color(0xFFEF4444), height: 1.3),
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+              ),
+            )),
+          ],
+          if (warnings.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            ...warnings.take(3).map((w) => Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '⚠ ${w is Map ? w['message'] ?? w.toString() : w.toString()}',
+                style: const TextStyle(fontSize: 10, color: Color(0xFFF59E0B), height: 1.3),
+                maxLines: 2, overflow: TextOverflow.ellipsis,
+              ),
+            )),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════
+  //  Edit Code Panel (in result view)
+  // ═══════════════════════════════════════════════════════════
+  Widget _buildEditCodePanel() {
+    return GlassCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.code, size: 14, color: Color(0xFF8B5CF6)),
+              const SizedBox(width: 6),
+              const Text('Editable Code',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+              const Spacer(),
+              GestureDetector(
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: _editCodeController.text));
+                  _showSnack('Code copied');
+                },
+                child: const Icon(Icons.copy, size: 13, color: Colors.white24),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            height: 300,
+            decoration: BoxDecoration(
+              color: const Color(0xFF0D1117),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.15)),
+            ),
+            child: TextField(
+              controller: _editCodeController,
+              style: const TextStyle(fontSize: 11, fontFamily: 'monospace', color: Color(0xFFE6EDF3), height: 1.5),
+              maxLines: null,
+              expands: true,
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                contentPadding: EdgeInsets.all(10),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -990,6 +1764,9 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
 
   Widget _buildVulnItem(Vulnerability v) {
     final isExpanded = v.id == _expandedVulnId;
+    final isFixed = _fixedVulnIds.contains(v.id);
+    final isFixing = _aiFixLoading == v.id;
+    final fixColor = isFixed ? const Color(0xFF22C55E) : _sevColor(v.severity);
     return GestureDetector(
       onTap: () => setState(() => _expandedVulnId = isExpanded ? null : v.id),
       child: AnimatedContainer(
@@ -997,10 +1774,10 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: _sevColor(v.severity).withOpacity(isExpanded ? 0.06 : 0.02),
+          color: fixColor.withOpacity(isExpanded ? 0.06 : 0.02),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: _sevColor(v.severity).withOpacity(isExpanded ? 0.2 : 0.06),
+            color: fixColor.withOpacity(isExpanded ? 0.2 : 0.06),
           ),
         ),
         child: Column(
@@ -1013,9 +1790,9 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
                   height: 8,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: _sevColor(v.severity),
+                    color: fixColor,
                     boxShadow: [
-                      BoxShadow(color: _sevColor(v.severity).withOpacity(0.5), blurRadius: 6),
+                      BoxShadow(color: fixColor.withOpacity(0.5), blurRadius: 6),
                     ],
                   ),
                 ),
@@ -1023,29 +1800,41 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
                 Expanded(
                   child: Text(
                     v.title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontWeight: FontWeight.w600,
                       fontSize: 12,
-                      color: Colors.white,
+                      color: isFixed ? Colors.white38 : Colors.white,
+                      decoration: isFixed ? TextDecoration.lineThrough : null,
                     ),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: _sevColor(v.severity).withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    v.severity.toUpperCase(),
-                    style: TextStyle(
-                      fontSize: 8,
-                      fontWeight: FontWeight.w700,
-                      color: _sevColor(v.severity),
-                      letterSpacing: 0.5,
+                if (isFixed)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF22C55E).withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text('FIXED',
+                      style: TextStyle(fontSize: 8, fontWeight: FontWeight.w700, color: Color(0xFF22C55E), letterSpacing: 0.5)),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: _sevColor(v.severity).withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      v.severity.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 8,
+                        fontWeight: FontWeight.w700,
+                        color: _sevColor(v.severity),
+                        letterSpacing: 0.5,
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(width: 4),
                 Icon(
                   isExpanded ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
@@ -1088,6 +1877,43 @@ class _SecurityAuditScreenState extends State<SecurityAuditScreen>
                 Text(
                   'Lines: ${v.lineNumbers.join(", ")}',
                   style: TextStyle(fontSize: 9, color: Colors.white.withOpacity(0.25)),
+                ),
+              ],
+              // ── AI Fix Button ──
+              if (!isFixed) ...[
+                const SizedBox(height: 8),
+                GestureDetector(
+                  onTap: (isFixing || _aiFixLoading != null) ? null : () => _handleFixVuln(v),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      gradient: isFixing
+                          ? null
+                          : const LinearGradient(colors: [Color(0xFF8B5CF6), Color(0xFF6366F1)]),
+                      color: isFixing ? const Color(0xFF8B5CF6).withOpacity(0.1) : null,
+                      borderRadius: BorderRadius.circular(8),
+                      border: isFixing ? Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.2)) : null,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (isFixing)
+                          const SizedBox(width: 12, height: 12,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF8B5CF6)))
+                        else
+                          const Icon(Icons.auto_fix_high, size: 13, color: Colors.white),
+                        const SizedBox(width: 6),
+                        Text(
+                          isFixing ? 'Generating fix...' : 'AI Fix',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isFixing ? const Color(0xFF8B5CF6) : Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ],
