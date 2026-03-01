@@ -16,10 +16,10 @@ class ApiService {
   late Logger _logger;
   late LocalStorageService _storageService;
 
-  // API base URL priority:
-  // 1) API_BASE_URL from .env
-  // 2) Platform fallback (web/iOS simulator localhost, Android emulator 10.0.2.2)
-  late final String baseUrl = _resolveBaseUrl();
+  late String _baseUrl;
+  late List<String> _baseUrlCandidates;
+
+  String get baseUrl => _baseUrl;
   
   factory ApiService() {
     return _instance;
@@ -31,10 +31,13 @@ class ApiService {
   }
 
   void _setupDio() {
+    _baseUrlCandidates = _resolveBaseUrlCandidates();
+    _baseUrl = _baseUrlCandidates.first;
+    _logger.i('API Base URL candidates: ${_baseUrlCandidates.join(' ')}');
     _logger.i('API Base URL: $baseUrl');
     _dio = Dio(BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 15),
+      connectTimeout: const Duration(seconds: 6),
       sendTimeout: const Duration(seconds: 30),
       receiveTimeout: const Duration(seconds: 30),
       headers: {
@@ -58,7 +61,17 @@ class ApiService {
           return handler.next(response);
         },
         onError: (error, handler) async {
-          _logger.e('Error: ${error.message}');
+          _logger.e(
+            'Error [${error.type}] on ${error.requestOptions.method} ${error.requestOptions.baseUrl}${error.requestOptions.path}: ${error.message}',
+          );
+
+          if (_isRecoverableNetworkError(error) &&
+              error.requestOptions.extra['_base_url_retry'] != true) {
+            final recovered = await _retryWithAlternateBaseUrl(error);
+            if (recovered != null) {
+              return handler.resolve(recovered);
+            }
+          }
 
           // GÃ©rer les erreurs 401 (Unauthorized)
           if (error.response?.statusCode == 401) {
@@ -68,6 +81,39 @@ class ApiService {
         },
       ),
     );
+  }
+
+  bool _isRecoverableNetworkError(DioException error) {
+    return error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.connectionTimeout;
+  }
+
+  Future<Response<dynamic>?> _retryWithAlternateBaseUrl(
+      DioException error) async {
+    final current = _dio.options.baseUrl;
+    final alternates =
+        _baseUrlCandidates.where((candidate) => candidate != current).toList();
+
+    for (final candidate in alternates) {
+      try {
+        final request = error.requestOptions;
+        final retried = request.copyWith(
+          baseUrl: candidate,
+          extra: {
+            ...request.extra,
+            '_base_url_retry': true,
+          },
+        );
+        final response = await _dio.fetch<dynamic>(retried);
+        _dio.options.baseUrl = candidate;
+        _baseUrl = candidate;
+        _logger.w('Switched API Base URL to fallback: $candidate');
+        return response;
+      } catch (_) {
+        continue;
+      }
+    }
+    return null;
   }
 
   void setStorageService(LocalStorageService storageService) {
@@ -570,22 +616,54 @@ class ApiService {
     }
   }
 
-  String _resolveBaseUrl() {
+  List<String> _resolveBaseUrlCandidates() {
+    final candidates = <String>[];
     final envBaseUrl = dotenv.env['API_BASE_URL']?.trim();
-    if (envBaseUrl != null && envBaseUrl.isNotEmpty) {
-      return envBaseUrl;
+    final androidOverride = dotenv.env['API_BASE_URL_ANDROID']?.trim();
+
+    String normalize(String value) {
+      final parsed = Uri.tryParse(value);
+      if (parsed == null || parsed.host.isEmpty) return value;
+      final hasApiPath = parsed.path.endsWith('/api');
+      final normalizedPath = hasApiPath
+          ? parsed.path
+          : (parsed.path.isEmpty ? '/api' : '${parsed.path}/api');
+      final normalized = parsed.replace(path: normalizedPath);
+      return normalized.toString().replaceAll(RegExp(r'/$'), '');
+    }
+
+    void addCandidate(String? value) {
+      final v = value?.trim();
+      if (v == null || v.isEmpty) return;
+      final normalized = normalize(v);
+      if (!candidates.contains(normalized)) {
+        candidates.add(normalized);
+      }
     }
 
     if (kIsWeb) {
-      return 'http://localhost:3001/api';
+      addCandidate(envBaseUrl);
+      addCandidate('http://localhost:3001/api');
+      addCandidate('http://127.0.0.1:3001/api');
+      return candidates;
     }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
       // Android emulator maps host loopback to 10.0.2.2
-      return 'http://10.0.2.2:3001/api';
+      addCandidate(androidOverride);
+      addCandidate('http://10.0.2.2:3001/api');
+      // Genymotion emulator mapping
+      addCandidate('http://10.0.3.2:3001/api');
+      addCandidate('http://127.0.0.1:3001/api');
+      addCandidate('http://localhost:3001/api');
+      addCandidate(envBaseUrl);
+      return candidates;
     }
 
     // iOS simulator can access host machine via localhost.
-    return 'http://localhost:3001/api';
+    addCandidate(envBaseUrl);
+    addCandidate('http://localhost:3001/api');
+    addCandidate('http://127.0.0.1:3001/api');
+    return candidates;
   }
 }

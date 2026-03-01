@@ -692,3 +692,90 @@ class CorrelationItem {
     required this.correlation,
   });
 }
+
+class TradingStrategy {
+  final String strategyId;
+  final String name;
+  final String symbol;
+  final String description;
+  final String status;
+  final Map<String, dynamic> entryRules;
+  final Map<String, dynamic> exitRules;
+  final Map<String, dynamic> stats;
+
+  TradingStrategy({
+    required this.strategyId,
+    required this.name,
+    required this.symbol,
+    required this.description,
+    required this.status,
+    required this.entryRules,
+    required this.exitRules,
+    required this.stats,
+  });
+
+  factory TradingStrategy.fromJson(Map<String, dynamic> json) {
+    Map<String, dynamic> readMap(dynamic value) {
+      if (value is Map<String, dynamic>) return value;
+      if (value is Map) return Map<String, dynamic>.from(value);
+      return <String, dynamic>{};
+    }
+
+    return TradingStrategy(
+      strategyId: (json['strategy_id'] ?? json['id'] ?? '').toString(),
+      name: (json['name'] ?? 'Unnamed strategy').toString(),
+      symbol: (json['symbol'] ?? 'HBAR/USDT').toString(),
+      description: (json['description'] ?? '').toString(),
+      status: (json['status'] ?? 'draft').toString(),
+      entryRules: readMap(json['entry_rules']),
+      exitRules: readMap(json['exit_rules']),
+      stats: readMap(json['stats']),
+    );
+  }
+}
+
+class TradingStrategySignal {
+  final String signalId;
+  final String strategyId;
+  final String symbol;
+  final String direction;
+  final double entryPrice;
+  final double stopLoss;
+  final double takeProfit;
+  final double confidence;
+  final String status;
+  final DateTime triggeredAt;
+  final List<String> reasons;
+
+  TradingStrategySignal({
+    required this.signalId,
+    required this.strategyId,
+    required this.symbol,
+    required this.direction,
+    required this.entryPrice,
+    required this.stopLoss,
+    required this.takeProfit,
+    required this.confidence,
+    required this.status,
+    required this.triggeredAt,
+    required this.reasons,
+  });
+
+  factory TradingStrategySignal.fromJson(Map<String, dynamic> json) {
+    return TradingStrategySignal(
+      signalId: (json['signal_id'] ?? json['id'] ?? '').toString(),
+      strategyId: (json['strategy_id'] ?? '').toString(),
+      symbol: (json['symbol'] ?? '').toString(),
+      direction: (json['direction'] ?? 'long').toString(),
+      entryPrice: _asDouble(json['entry_price']),
+      stopLoss: _asDouble(json['stop_loss']),
+      takeProfit: _asDouble(json['take_profit']),
+      confidence: _asDouble(json['confidence']),
+      status: (json['status'] ?? 'pending').toString(),
+      triggeredAt: _asDateTime(json['triggered_at']),
+      reasons: (json['reasons'] as List<dynamic>? ?? [])
+          .map((e) => e.toString())
+          .toList(),
+    );
+  }
+}

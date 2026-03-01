@@ -267,14 +267,79 @@ class TradingRepository {
       {String userId = 'default'}) async {
     final response = await _safe(
       'getSandboxPortfolio',
-      () => _tradingApiService.getSandboxPortfolio(userId: userId),
+      () => _tradingApiService.getSandboxAccount(userId: userId),
     );
     if (response == null) return null;
     return TradingPortfolio.fromJson(response);
   }
 
+  Future<Map<String, dynamic>> placeSandboxOrder({
+    required String side,
+    required double quantity,
+    String symbol = 'HBAR/USDT',
+    double? currentPrice,
+    String userId = 'default',
+  }) async {
+    return _tradingApiService.placeSandboxOrder(
+      side: side,
+      quantity: quantity,
+      symbol: symbol,
+      currentPrice: currentPrice,
+      userId: userId,
+    );
+  }
+
   Future<void> resetSandbox({String userId = 'default'}) async {
     await _tradingApiService.resetSandbox(userId: userId);
+  }
+
+  Future<List<TradingStrategy>> listStrategies({String userId = 'default'}) async {
+    final response = await _tradingApiService.listStrategies(userId: userId);
+    return response
+        .whereType<Map>()
+        .map((e) => TradingStrategy.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<void> evaluateStrategy(String strategyId,
+      {String userId = 'default'}) async {
+    await _tradingApiService.evaluateStrategy(strategyId, userId: userId);
+  }
+
+  Future<void> enableStrategy(String strategyId,
+      {String userId = 'default'}) async {
+    await _tradingApiService.enableStrategy(strategyId, userId: userId);
+  }
+
+  Future<void> disableStrategy(String strategyId,
+      {String userId = 'default'}) async {
+    await _tradingApiService.disableStrategy(strategyId, userId: userId);
+  }
+
+  Future<List<TradingStrategySignal>> getStrategySignals(String strategyId,
+      {int limit = 50, String userId = 'default'}) async {
+    final response = await _tradingApiService.getStrategySignals(
+      strategyId,
+      limit: limit,
+      userId: userId,
+    );
+
+    return response
+        .whereType<Map>()
+        .map((e) => TradingStrategySignal.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  Future<void> confirmSignal(
+    String signalId, {
+    bool confirm = true,
+    String userId = 'default',
+  }) async {
+    await _tradingApiService.confirmSignal(
+      signalId,
+      confirm: confirm,
+      userId: userId,
+    );
   }
 
   // ===== Backtest =====

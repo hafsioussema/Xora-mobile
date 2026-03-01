@@ -11,7 +11,7 @@ import '../../../widgets/glass_card.dart';
 import '../models/trading_models.dart';
 import '../providers/trading_providers.dart';
 
-enum TradingAssistantTab { chat, overview, backtest }
+enum TradingAssistantTab { chat, overview, backtest, sandbox, strategies }
 
 class TradingAssistantScreen extends ConsumerStatefulWidget {
   const TradingAssistantScreen({Key? key}) : super(key: key);
@@ -64,6 +64,8 @@ class _TradingAssistantScreenState
       TextEditingController(text: '2.0');
   final TextEditingController _takeProfitController =
       TextEditingController(text: '5.0');
+    final TextEditingController _sandboxQtyController =
+      TextEditingController(text: '100');
   final ScrollController _chatScrollController = ScrollController();
   final NumberFormat _moneyFormat =
       NumberFormat.currency(symbol: '\$', decimalDigits: 2);
@@ -73,6 +75,20 @@ class _TradingAssistantScreenState
   String _timeframe = '1h';
   String _strategy = 'ml_prediction';
   bool _walkForward = true;
+  bool _showMarketControls = false;
+  bool _showChatQuickPrompts = false;
+  bool _showBacktestAdvanced = false;
+  bool _showStrategySignals = false;
+  String _sandboxSide = 'buy';
+  bool _placingSandboxOrder = false;
+  String? _sandboxMessage;
+
+  bool _strategiesLoading = false;
+  bool _strategiesActionLoading = false;
+  String? _strategyMessage;
+  List<TradingStrategy> _strategies = [];
+  List<TradingStrategySignal> _strategySignals = [];
+  String? _selectedStrategyId;
   Timer? _refreshTimer;
 
   @override
@@ -87,6 +103,7 @@ class _TradingAssistantScreenState
           .read(tradingBacktestProvider.notifier)
           .loadHistory(timeframe: _timeframe);
       ref.read(tradingChatProvider.notifier).initialize();
+      _loadStrategies();
     });
   }
 
@@ -97,6 +114,7 @@ class _TradingAssistantScreenState
     _initialCapitalController.dispose();
     _stopLossController.dispose();
     _takeProfitController.dispose();
+    _sandboxQtyController.dispose();
     _chatScrollController.dispose();
     super.dispose();
   }
@@ -108,6 +126,9 @@ class _TradingAssistantScreenState
     ref.invalidate(tradingSignalsProvider(_symbol));
     ref.invalidate(tradingCorrelationProvider(_symbol));
     ref.read(tradingChatProvider.notifier).refreshPortfolio();
+    if (_selectedStrategyId != null && _selectedStrategyId!.isNotEmpty) {
+      _loadStrategySignals(_selectedStrategyId!);
+    }
   }
 
   Future<void> _refreshAll() async {
@@ -151,6 +172,147 @@ class _TradingAssistantScreenState
           stopLossPct: stopLoss,
           takeProfitPct: takeProfit,
         );
+  }
+
+  Future<void> _askAiFromContext(String prompt) async {
+    setState(() => _activeTab = TradingAssistantTab.chat);
+    await ref.read(tradingChatProvider.notifier).sendMessage(prompt);
+    _scrollChatToBottom();
+  }
+
+  Future<void> _placeSandboxOrder() async {
+    final qty = double.tryParse(_sandboxQtyController.text.trim()) ?? 0;
+    if (qty <= 0) {
+      setState(() => _sandboxMessage = 'Enter a valid quantity first.');
+      return;
+    }
+
+    setState(() {
+      _placingSandboxOrder = true;
+      _sandboxMessage = null;
+    });
+
+    try {
+      await ref.read(tradingRepositoryProvider).placeSandboxOrder(
+            side: _sandboxSide,
+            quantity: qty,
+            symbol: _symbol,
+            currentPrice: null,
+          );
+
+      await ref.read(tradingChatProvider.notifier).refreshPortfolio();
+      setState(() {
+        _sandboxMessage =
+            'Order placed: ${_sandboxSide.toUpperCase()} ${qty.toStringAsFixed(2)} ${_symbol.split('/').first}';
+      });
+    } catch (e) {
+      setState(() => _sandboxMessage = 'Sandbox order failed: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _placingSandboxOrder = false);
+      }
+    }
+  }
+
+  Future<void> _loadStrategies() async {
+    setState(() {
+      _strategiesLoading = true;
+      _strategyMessage = null;
+    });
+
+    try {
+      final strategies = await ref.read(tradingRepositoryProvider).listStrategies();
+      setState(() {
+        _strategies = strategies;
+        if (_selectedStrategyId == null && strategies.isNotEmpty) {
+          _selectedStrategyId = strategies.first.strategyId;
+        }
+      });
+
+      if (_selectedStrategyId != null && _selectedStrategyId!.isNotEmpty) {
+        await _loadStrategySignals(_selectedStrategyId!);
+      }
+    } catch (e) {
+      setState(() => _strategyMessage = 'Failed to load strategies: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _strategiesLoading = false);
+      }
+    }
+  }
+
+  Future<void> _loadStrategySignals(String strategyId) async {
+    try {
+      final signals =
+          await ref.read(tradingRepositoryProvider).getStrategySignals(strategyId);
+      if (!mounted) return;
+      setState(() => _strategySignals = signals);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _strategyMessage = 'Failed to load signals: $e');
+    }
+  }
+
+  Future<void> _toggleStrategy(TradingStrategy strategy) async {
+    setState(() {
+      _strategiesActionLoading = true;
+      _strategyMessage = null;
+    });
+
+    try {
+      if (strategy.status.toLowerCase() == 'active') {
+        await ref
+            .read(tradingRepositoryProvider)
+            .disableStrategy(strategy.strategyId);
+      } else {
+        await ref
+            .read(tradingRepositoryProvider)
+            .enableStrategy(strategy.strategyId);
+      }
+      await _loadStrategies();
+      setState(() => _strategyMessage = 'Strategy updated successfully.');
+    } catch (e) {
+      setState(() => _strategyMessage = 'Strategy update failed: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _strategiesActionLoading = false);
+      }
+    }
+  }
+
+  Future<void> _evaluateStrategy(String strategyId) async {
+    setState(() {
+      _strategiesActionLoading = true;
+      _strategyMessage = null;
+    });
+    try {
+      await ref.read(tradingRepositoryProvider).evaluateStrategy(strategyId);
+      await _loadStrategySignals(strategyId);
+      await _loadStrategies();
+      setState(() => _strategyMessage = 'Strategy evaluated. Signals refreshed.');
+    } catch (e) {
+      setState(() => _strategyMessage = 'Evaluation failed: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _strategiesActionLoading = false);
+      }
+    }
+  }
+
+  Future<void> _confirmStrategySignal(
+      String signalId, bool confirm, String strategyId) async {
+    try {
+      await ref.read(tradingRepositoryProvider).confirmSignal(
+            signalId,
+            confirm: confirm,
+          );
+      await _loadStrategySignals(strategyId);
+      setState(() => _strategyMessage = confirm
+          ? 'Signal confirmed.'
+          : 'Signal skipped.');
+    } catch (e) {
+      setState(() => _strategyMessage = 'Failed to confirm signal: $e');
+    }
   }
 
   Color _directionColor(String direction) {
@@ -254,6 +416,10 @@ class _TradingAssistantScreenState
                         _buildOverviewTab(overviewAsync),
                       TradingAssistantTab.backtest =>
                         _buildBacktestTab(backtestState),
+                      TradingAssistantTab.sandbox =>
+                        _buildSandboxTab(chatState),
+                      TradingAssistantTab.strategies =>
+                        _buildStrategiesTab(),
                     },
                   ),
                 ],
@@ -351,46 +517,100 @@ class _TradingAssistantScreenState
   Widget _buildMarketControls() {
     return GlassCard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      child: Row(
+      child: Column(
         children: [
-          Expanded(
-            child: _buildDropdown(
-              value: _symbol,
-              values: _symbols,
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() => _symbol = value);
-              },
-            ),
-          ),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 92,
-            child: _buildDropdown(
-              value: _timeframe,
-              values: _timeframes,
-              onChanged: (value) {
-                if (value == null) return;
-                setState(() => _timeframe = value);
-                ref
-                    .read(tradingBacktestProvider.notifier)
-                    .loadHistory(timeframe: value);
-              },
-            ),
-          ),
-          const SizedBox(width: 8),
-          GestureDetector(
-            onTap: _refreshAll,
-            child: Container(
-              padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppTheme.glassBorder),
-                color: AppTheme.bgSecondary.withOpacity(0.6),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _symbol,
+                      style: GoogleFonts.inter(
+                        color: AppTheme.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Timeframe $_timeframe',
+                      style: const TextStyle(
+                        color: AppTheme.textTertiary,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child:
-                  const Icon(Icons.refresh, color: AppTheme.neonCyan, size: 18),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: _refreshAll,
+                child: Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.glassBorder),
+                    color: AppTheme.bgSecondary.withOpacity(0.6),
+                  ),
+                  child: const Icon(Icons.refresh,
+                      color: AppTheme.neonCyan, size: 18),
+                ),
+              ),
+              const SizedBox(width: 6),
+              GestureDetector(
+                onTap: () => setState(() => _showMarketControls = !_showMarketControls),
+                child: Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.glassBorder),
+                    color: AppTheme.bgSecondary.withOpacity(0.6),
+                  ),
+                  child: Icon(
+                    _showMarketControls ? Icons.expand_less : Icons.tune,
+                    color: AppTheme.textSecondary,
+                    size: 18,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          AnimatedCrossFade(
+            duration: const Duration(milliseconds: 180),
+            firstChild: const SizedBox.shrink(),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Column(
+                children: [
+                  _buildDropdown(
+                    value: _symbol,
+                    values: _symbols,
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() => _symbol = value);
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _buildDropdown(
+                    value: _timeframe,
+                    values: _timeframes,
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setState(() => _timeframe = value);
+                      ref
+                          .read(tradingBacktestProvider.notifier)
+                          .loadHistory(timeframe: value);
+                    },
+                  ),
+                ],
+              ),
             ),
+            crossFadeState: _showMarketControls
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
           ),
         ],
       ),
@@ -476,17 +696,41 @@ class _TradingAssistantScreenState
       );
     }
 
-    return Row(
-      children: [
-        buildTab(
-            TradingAssistantTab.chat, 'Assistant', Icons.smart_toy_outlined),
-        const SizedBox(width: 8),
-        buildTab(
-            TradingAssistantTab.overview, 'Overview', Icons.bar_chart_rounded),
-        const SizedBox(width: 8),
-        buildTab(
-            TradingAssistantTab.backtest, 'Backtest', Icons.science_outlined),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 128,
+            child: buildTab(
+                TradingAssistantTab.chat, 'Assistant', Icons.smart_toy_outlined),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 128,
+            child: buildTab(
+                TradingAssistantTab.overview, 'Overview', Icons.bar_chart_rounded),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 128,
+            child: buildTab(
+                TradingAssistantTab.backtest, 'Backtest', Icons.science_outlined),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 128,
+            child: buildTab(
+                TradingAssistantTab.sandbox, 'Sandbox', Icons.account_balance_wallet_outlined),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 128,
+            child: buildTab(
+                TradingAssistantTab.strategies, 'Strategies', Icons.bolt_outlined),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1591,37 +1835,77 @@ class _TradingAssistantScreenState
                   },
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _inputField(
-                          _initialCapitalController, 'Capital (USDT)',
-                          isNumber: true),
+                InkWell(
+                  onTap: () =>
+                      setState(() => _showBacktestAdvanced = !_showBacktestAdvanced),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.tune, size: 14, color: AppTheme.textSecondary),
+                        const SizedBox(width: 6),
+                        const Text(
+                          'Advanced settings',
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Icon(
+                          _showBacktestAdvanced ? Icons.expand_less : Icons.expand_more,
+                          color: AppTheme.textSecondary,
+                          size: 18,
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _inputField(_stopLossController, 'SL %',
-                          isNumber: true),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _inputField(_takeProfitController, 'TP %',
-                          isNumber: true),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: const Text(
-                    'Walk-forward validation',
-                    style:
-                        TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                   ),
-                  value: _walkForward,
-                  onChanged: (value) => setState(() => _walkForward = value),
-                  activeColor: AppTheme.neonCyan,
+                ),
+                AnimatedCrossFade(
+                  duration: const Duration(milliseconds: 180),
+                  firstChild: const SizedBox.shrink(),
+                  secondChild: Column(
+                    children: [
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _inputField(
+                                _initialCapitalController, 'Capital (USDT)',
+                                isNumber: true),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _inputField(_stopLossController, 'SL %',
+                                isNumber: true),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _inputField(_takeProfitController, 'TP %',
+                                isNumber: true),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                          'Walk-forward validation',
+                          style: TextStyle(
+                              color: AppTheme.textSecondary, fontSize: 12),
+                        ),
+                        value: _walkForward,
+                        onChanged: (value) => setState(() => _walkForward = value),
+                        activeColor: AppTheme.neonCyan,
+                      ),
+                    ],
+                  ),
+                  crossFadeState: _showBacktestAdvanced
+                      ? CrossFadeState.showSecond
+                      : CrossFadeState.showFirst,
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -1927,6 +2211,588 @@ class _TradingAssistantScreenState
     );
   }
 
+  Widget _buildSandboxTab(TradingChatState state) {
+    final portfolio = state.portfolio;
+    final loading = state.portfolioLoading;
+    final positions = portfolio?.positions ?? const <TradingPortfolioPosition>[];
+
+    return RefreshIndicator(
+      onRefresh: () => ref.read(tradingChatProvider.notifier).refreshPortfolio(),
+      color: AppTheme.neonCyan,
+      backgroundColor: AppTheme.bgSecondary,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          GlassCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.account_balance_wallet_outlined,
+                        color: AppTheme.neonGreen, size: 18),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Sandbox Account',
+                      style: GoogleFonts.inter(
+                        color: AppTheme.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: () =>
+                          ref.read(tradingChatProvider.notifier).resetSandbox(),
+                      icon: const Icon(Icons.restart_alt,
+                          color: AppTheme.neonOrange, size: 18),
+                      tooltip: 'Reset sandbox',
+                    ),
+                  ],
+                ),
+                if (loading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Center(
+                        child: CircularProgressIndicator(color: AppTheme.neonCyan)),
+                  )
+                else if (portfolio == null)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Portfolio not available yet.',
+                      style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                    ),
+                  )
+                else ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _metricTile('Cash',
+                            _moneyFormat.format(portfolio.usdtBalance), AppTheme.neonCyan),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _metricTile(
+                          'Total Value',
+                          _moneyFormat.format(portfolio.totalValue),
+                          AppTheme.neonGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          GlassCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.swap_horiz, color: AppTheme.neonPurple, size: 18),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Place Order',
+                      style: GoogleFonts.inter(
+                        color: AppTheme.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => setState(() => _sandboxSide = 'buy'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _sandboxSide == 'buy'
+                              ? AppTheme.neonGreen
+                              : AppTheme.textSecondary,
+                          side: BorderSide(
+                            color: _sandboxSide == 'buy'
+                                ? AppTheme.neonGreen.withOpacity(0.5)
+                                : AppTheme.glassBorder,
+                          ),
+                          backgroundColor: _sandboxSide == 'buy'
+                              ? AppTheme.neonGreen.withOpacity(0.08)
+                              : Colors.transparent,
+                        ),
+                        child: const Text('BUY'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => setState(() => _sandboxSide = 'sell'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _sandboxSide == 'sell'
+                              ? AppTheme.neonMagenta
+                              : AppTheme.textSecondary,
+                          side: BorderSide(
+                            color: _sandboxSide == 'sell'
+                                ? AppTheme.neonMagenta.withOpacity(0.5)
+                                : AppTheme.glassBorder,
+                          ),
+                          backgroundColor: _sandboxSide == 'sell'
+                              ? AppTheme.neonMagenta.withOpacity(0.08)
+                              : Colors.transparent,
+                        ),
+                        child: const Text('SELL'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _inputField(_sandboxQtyController, 'Quantity', isNumber: true),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _placingSandboxOrder ? null : _placeSandboxOrder,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.neonBlue,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                    ),
+                    icon: _placingSandboxOrder
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.play_arrow, size: 16),
+                    label: Text(_placingSandboxOrder
+                        ? 'Placing...'
+                        : 'Place ${_sandboxSide.toUpperCase()} Order'),
+                  ),
+                ),
+                if (_sandboxMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    _sandboxMessage!,
+                    style: TextStyle(
+                      color: _sandboxMessage!.startsWith('Order')
+                          ? AppTheme.neonGreen
+                          : AppTheme.neonMagenta,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _askAiFromContext(
+                        'Review my sandbox account for $_symbol and suggest the safest next action before placing any real trade.'),
+                    icon: const Icon(Icons.chat_bubble_outline, size: 14),
+                    label: const Text('Ask AI about sandbox'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.neonPurple,
+                      side: BorderSide(color: AppTheme.neonPurple.withOpacity(0.45)),
+                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          GlassCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.pie_chart_outline,
+                        color: AppTheme.neonOrange, size: 18),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Open Positions',
+                      style: GoogleFonts.inter(
+                        color: AppTheme.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                if (positions.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'No open positions yet.',
+                      style: TextStyle(color: AppTheme.textTertiary, fontSize: 12),
+                    ),
+                  )
+                else
+                  ...positions.map(
+                    (position) => Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${position.symbol}  ${position.amount.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                  color: AppTheme.textPrimary, fontSize: 12),
+                            ),
+                          ),
+                          Text(
+                            '${position.pnl >= 0 ? '+' : ''}${position.pnlPct.toStringAsFixed(2)}%',
+                            style: TextStyle(
+                              color: position.pnl >= 0
+                                  ? AppTheme.neonGreen
+                                  : AppTheme.neonMagenta,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStrategiesTab() {
+    TradingStrategy? selected;
+    for (final strategy in _strategies) {
+      if (strategy.strategyId == _selectedStrategyId) {
+        selected = strategy;
+        break;
+      }
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadStrategies,
+      color: AppTheme.neonCyan,
+      backgroundColor: AppTheme.bgSecondary,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          GlassCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.bolt_outlined,
+                        color: AppTheme.neonBlue, size: 18),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Strategies',
+                      style: GoogleFonts.inter(
+                        color: AppTheme.textPrimary,
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      onPressed: _strategiesLoading ? null : _loadStrategies,
+                      icon: const Icon(Icons.refresh,
+                          color: AppTheme.neonCyan, size: 18),
+                    ),
+                  ],
+                ),
+                if (_strategiesLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Center(
+                        child: CircularProgressIndicator(color: AppTheme.neonCyan)),
+                  )
+                else if (_strategies.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text(
+                      'No strategies found yet.',
+                      style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                    ),
+                  )
+                else
+                  DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      value: _selectedStrategyId,
+                      isExpanded: true,
+                      dropdownColor: AppTheme.cardSurface,
+                      style: const TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600),
+                      items: _strategies
+                          .map((s) => DropdownMenuItem<String>(
+                                value: s.strategyId,
+                                child: Text(s.name),
+                              ))
+                          .toList(),
+                      onChanged: (id) {
+                        if (id == null) return;
+                        setState(() => _selectedStrategyId = id);
+                        _loadStrategySignals(id);
+                      },
+                    ),
+                  ),
+                if (_strategyMessage != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _strategyMessage!,
+                    style: TextStyle(
+                      color: _strategyMessage!.toLowerCase().contains('failed')
+                          ? AppTheme.neonMagenta
+                          : AppTheme.neonGreen,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: () => _askAiFromContext(
+                        'Help me choose the best strategy for $_symbol on $_timeframe and explain why.'),
+                    icon: const Icon(Icons.chat_bubble_outline, size: 14),
+                    label: const Text('Ask AI about strategies'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.neonPurple,
+                      side: BorderSide(color: AppTheme.neonPurple.withOpacity(0.45)),
+                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (selected != null)
+            GlassCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          selected.name,
+                          style: GoogleFonts.inter(
+                            color: AppTheme.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding:
+                            const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: AppTheme.glassBorder),
+                          color: AppTheme.bgSecondary.withOpacity(0.5),
+                        ),
+                        child: Text(
+                          selected.status.toUpperCase(),
+                          style: const TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (selected.description.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      selected.description,
+                      style: const TextStyle(
+                          color: AppTheme.textSecondary, fontSize: 12),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _strategiesActionLoading
+                              ? null
+                              : () => _toggleStrategy(selected!),
+                          icon: Icon(
+                            selected.status.toLowerCase() == 'active'
+                                ? Icons.pause_circle_outline
+                                : Icons.play_circle_outline,
+                            size: 14,
+                          ),
+                          label: Text(selected.status.toLowerCase() == 'active'
+                              ? 'Disable'
+                              : 'Enable'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _strategiesActionLoading
+                              ? null
+                              : () => _evaluateStrategy(selected!.strategyId),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.neonBlue,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: _strategiesActionLoading
+                              ? const SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.bolt, size: 14),
+                          label: const Text('Evaluate'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          if (selected != null)
+            GlassCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Signals',
+                    style: GoogleFonts.inter(
+                      color: AppTheme.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (_strategySignals.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: Text(
+                        'No recent signals.',
+                        style:
+                            TextStyle(color: AppTheme.textTertiary, fontSize: 12),
+                      ),
+                    )
+                  else
+                    ..._strategySignals.take(10).map((signal) {
+                      final bullish = signal.direction.toLowerCase() == 'long';
+                      final color = bullish
+                          ? AppTheme.neonGreen
+                          : AppTheme.neonMagenta;
+                      final isPending = signal.status.toLowerCase() == 'pending';
+
+                      return Container(
+                        margin: const EdgeInsets.only(top: 8),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppTheme.bgSecondary.withOpacity(0.65),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppTheme.glassBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: color.withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(color: color.withOpacity(0.4)),
+                                  ),
+                                  child: Text(
+                                    signal.direction.toUpperCase(),
+                                    style: TextStyle(
+                                        color: color,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    '@ ${_formatMoney(signal.entryPrice, decimals: signal.entryPrice < 1 ? 4 : 2)}',
+                                    style: const TextStyle(
+                                        color: AppTheme.textPrimary,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                Text(
+                                  '${(signal.confidence * 100).toStringAsFixed(0)}%',
+                                  style: const TextStyle(
+                                      color: AppTheme.textSecondary, fontSize: 11),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'SL ${_formatMoney(signal.stopLoss, decimals: signal.stopLoss < 1 ? 4 : 2)} • TP ${_formatMoney(signal.takeProfit, decimals: signal.takeProfit < 1 ? 4 : 2)}',
+                              style: const TextStyle(
+                                  color: AppTheme.textTertiary, fontSize: 10),
+                            ),
+                            if (signal.reasons.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                signal.reasons.take(2).join(' • '),
+                                style: const TextStyle(
+                                    color: AppTheme.textSecondary, fontSize: 10),
+                              ),
+                            ],
+                            if (isPending) ...[
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  OutlinedButton(
+                                    onPressed: () => _confirmStrategySignal(
+                                        signal.signalId, true, selected!.strategyId),
+                                    child: const Text('Confirm'),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  OutlinedButton(
+                                    onPressed: () => _confirmStrategySignal(
+                                        signal.signalId, false, selected!.strategyId),
+                                    child: const Text('Skip'),
+                                  ),
+                                ],
+                              )
+                            ],
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          const SizedBox(height: 18),
+        ],
+      ),
+    );
+  }
+
   Widget _resultChip(String label, String value, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
@@ -2090,37 +2956,79 @@ class _TradingAssistantScreenState
           ),
         ),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 34,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemBuilder: (context, index) {
-              final prompt = _quickPrompts[index];
-              return GestureDetector(
-                onTap: () => ref
-                    .read(tradingChatProvider.notifier)
-                    .sendMessage(prompt.prompt),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: AppTheme.bgSecondary.withOpacity(0.75),
-                    borderRadius: BorderRadius.circular(100),
-                    border: Border.all(color: AppTheme.glassBorder),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(prompt.icon, size: 14, color: AppTheme.neonCyan),
-                      const SizedBox(width: 6),
-                      Text(prompt.label,
-                          style: const TextStyle(
-                              color: AppTheme.textSecondary, fontSize: 11)),
-                    ],
+        GlassCard(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Column(
+            children: [
+              InkWell(
+                onTap: () =>
+                    setState(() => _showChatQuickPrompts = !_showChatQuickPrompts),
+                borderRadius: BorderRadius.circular(10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.auto_awesome, size: 14, color: AppTheme.neonCyan),
+                    const SizedBox(width: 6),
+                    const Text(
+                      'Quick prompts',
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    Icon(
+                      _showChatQuickPrompts ? Icons.expand_less : Icons.expand_more,
+                      color: AppTheme.textSecondary,
+                      size: 18,
+                    ),
+                  ],
+                ),
+              ),
+              AnimatedCrossFade(
+                duration: const Duration(milliseconds: 180),
+                firstChild: const SizedBox.shrink(),
+                secondChild: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SizedBox(
+                    height: 34,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemBuilder: (context, index) {
+                        final prompt = _quickPrompts[index];
+                        return GestureDetector(
+                          onTap: () => ref
+                              .read(tradingChatProvider.notifier)
+                              .sendMessage(prompt.prompt),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: AppTheme.bgSecondary.withOpacity(0.75),
+                              borderRadius: BorderRadius.circular(100),
+                              border: Border.all(color: AppTheme.glassBorder),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(prompt.icon, size: 14, color: AppTheme.neonCyan),
+                                const SizedBox(width: 6),
+                                Text(prompt.label,
+                                    style: const TextStyle(
+                                        color: AppTheme.textSecondary, fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                      separatorBuilder: (_, __) => const SizedBox(width: 6),
+                      itemCount: _quickPrompts.length,
+                    ),
                   ),
                 ),
-              );
-            },
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
-            itemCount: _quickPrompts.length,
+                crossFadeState: _showChatQuickPrompts
+                    ? CrossFadeState.showSecond
+                    : CrossFadeState.showFirst,
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 8),
