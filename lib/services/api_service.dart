@@ -705,6 +705,10 @@ class ApiService {
       return response.data;
     } on DioException catch (e) {
       _logger.e('Get platform listings error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== DEPLOYMENT (Hedera Testnet) ==========
 
   /// Deploy a smart contract to Hedera testnet via service account
@@ -902,6 +906,10 @@ class ApiService {
       return response.data;
     } on DioException catch (e) {
       _logger.e('Get live listings error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   /// Update contract code in database
   Future<void> updateContractCode(
     String contractId,

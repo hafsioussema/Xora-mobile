@@ -474,6 +474,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const TeachableScreen()),
+              );
             } else if (action['title'] == 'Security Auditor') {
               Navigator.push(
                 context,
