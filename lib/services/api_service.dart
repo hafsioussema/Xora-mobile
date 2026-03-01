@@ -23,7 +23,7 @@ class ApiService {
   final String baseUrl = kIsWeb
       ? 'http://localhost:3001/api'
       : (defaultTargetPlatform == TargetPlatform.android
-          ? 'http://10.0.2.2:3001/api' // Android Emulator
+          ? 'http://192.168.1.121:3001/api' // Physical Device
           : 'http://127.0.0.1:3001/api'); // iOS Simulator uses localhost
   
   factory ApiService() {
@@ -180,6 +180,35 @@ class ApiService {
       return response.data as List<dynamic>;
     } on DioException catch (e) {
       _logger.e('Get explore NFTs error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Generate a new NFT
+  Future<Map<String, dynamic>> generateNFT({
+    required String prompt,
+    required String type,
+    required String modelId,
+    required String provider,
+    String? apiKey,
+    String? style,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/nft/generate',
+        data: {
+          'prompt': prompt,
+          'type': type,
+          'modelId': modelId,
+          'provider': provider,
+          if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
+          if (style != null && style != 'none') 'style': style,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Generate NFT error: ${e.message}');
       throw _handleError(e);
     }
   }
@@ -654,6 +683,28 @@ class ApiService {
     }
   }
 
+  // ====== MARKETPLACE ======
+
+  /// Obtenir les listings natifs de la plateforme (Platform Tab)
+  Future<Map<String, dynamic>> getPlatformListings({
+    int page = 1,
+    int limit = 20,
+    String? chain,
+    String? sortBy,
+  }) async {
+    try {
+      final response = await _dio.get(
+        '/marketplace/listings',
+        queryParameters: {
+          'page': page,
+          'limit': limit,
+          if (chain != null && chain.isNotEmpty && chain != 'All') 'chain': chain,
+          if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+        },
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Get platform listings error: ${e.message}');
   // ========== DEPLOYMENT (Hedera Testnet) ==========
 
   /// Deploy a smart contract to Hedera testnet via service account
@@ -833,6 +884,24 @@ class ApiService {
     }
   }
 
+  /// Obtenir les NFTs en live depuis d'autres plateformes (Live Market Tab)
+  Future<Map<String, dynamic>> getLiveListings({
+    int page = 1,
+    int limit = 20,
+    String? chain,
+  }) async {
+    try {
+      final response = await _dio.get(
+        '/marketplace/live-listings',
+        queryParameters: {
+          'page': page,
+          'limit': limit,
+          if (chain != null && chain.isNotEmpty && chain != 'All') 'chain': chain,
+        },
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Get live listings error: ${e.message}');
   /// Update contract code in database
   Future<void> updateContractCode(
     String contractId,

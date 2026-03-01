@@ -5,6 +5,7 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/widgets/glass_card.dart';
 import 'package:promptchain_mobile/widgets/animated_background.dart';
+import 'package:promptchain_mobile/services/api_service.dart';
 
 class NftGenerationScreen extends StatefulWidget {
   const NftGenerationScreen({super.key});
@@ -13,16 +14,48 @@ class NftGenerationScreen extends StatefulWidget {
   State<NftGenerationScreen> createState() => _NftGenerationScreenState();
 }
 
+class _NftModel {
+  final String label;
+  final String provider;
+  final String id;
+  const _NftModel(this.label, this.provider, this.id);
+}
+
+const List<_NftModel> _availableModels = [
+  _NftModel('Pollinations Flux (Free)', 'free', 'pollinations/flux'),
+  _NftModel('Gemini 2.5 Flash', 'gemini', 'gemini-2.5-flash-image'),
+  _NftModel('Dall-E 3', 'openai', 'dall-e-3'),
+  _NftModel('Fal.ai Flux', 'fal', 'fal-ai/flux/schnell'),
+];
+
+class _NftStyle {
+  final String id;
+  final String label;
+  const _NftStyle(this.id, this.label);
+}
+
+const List<_NftStyle> _availableStyles = [
+  _NftStyle('none', 'None'),
+  _NftStyle('detailed', 'Detailed Textures'),
+  _NftStyle('hdr', 'Enhance (HDR)'),
+  _NftStyle('3d', '3D Model'),
+  _NftStyle('cinematic', 'Cinematic'),
+  _NftStyle('anime', 'Retro Anime'),
+];
+
 class _NftGenerationScreenState extends State<NftGenerationScreen> {
   final TextEditingController _promptController = TextEditingController();
-  String _selectedType = 'Single NFT Image';
+  final TextEditingController _apiKeyController = TextEditingController();
+  
   int _supply = 1;
-  String _selectedModel = 'VeloGen';
+  _NftModel _selectedModel = _availableModels[0];
+  _NftStyle _selectedStyle = _availableStyles[0];
   bool _isGenerating = false;
 
   @override
   void dispose() {
     _promptController.dispose();
+    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -241,11 +274,48 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
                         ],
                       ),
                       ElevatedButton(
-                        onPressed: () {
+                        onPressed: () async {
+                          if (_promptController.text.trim().isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Please enter a prompt')),
+                            );
+                            return;
+                          }
+                          
+                          if (_selectedModel.provider != 'free' && _apiKeyController.text.trim().isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('Please enter your ${_selectedModel.provider.toUpperCase()} API key')),
+                            );
+                            return;
+                          }
+
                           setState(() => _isGenerating = true);
-                          Future.delayed(const Duration(seconds: 2), () {
+                          
+                          try {
+                            final result = await ApiService().generateNFT(
+                              prompt: _promptController.text.trim(),
+                              type: _supply > 1 ? 'collection' : 'single',
+                              modelId: _selectedModel.id,
+                              provider: _selectedModel.provider,
+                              apiKey: _selectedModel.provider != 'free' ? _apiKeyController.text.trim() : null,
+                              style: _selectedStyle.id,
+                            );
+                            
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('NFT Generation Successful!')),
+                              );
+                              // Handle result as needed (e.g., show it in a dialog or navigate)
+                            }
+                          } catch (e) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Error: ${e.toString()}')),
+                              );
+                            }
+                          } finally {
                             if (mounted) setState(() => _isGenerating = false);
-                          });
+                          }
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.neonCyan,
@@ -279,18 +349,6 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
               crossAxisSpacing: 12,
               childAspectRatio: 2.5,
               children: [
-                _buildOptionDropdown(
-                  'TYPE', 
-                  _selectedType, 
-                  Icons.keyboard_arrow_down,
-                  onTap: () => _showSelectionSheet(
-                    'Select Type',
-                    ['Single NFT Image', 'Multi-NFT Collection'],
-                    _selectedType,
-                    (val) => setState(() => _selectedType = val),
-                  ),
-                ),
-
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
@@ -343,22 +401,71 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
                 ),
                 _buildOptionDropdown(
                   'MODEL', 
-                  _selectedModel, 
+                  _selectedModel.label, 
                   Icons.keyboard_arrow_down,
-                  onTap: () => _showSelectionSheet(
-                    'Select Model',
-                    ['VeloGen', 'NebulaForge XL', 'Visionary Forge', 'Dall-E', 'GPT-4o'],
-                    _selectedModel,
-                    (val) => setState(() => _selectedModel = val),
-                  ),
+                  onTap: _showModelSelectionSheet,
                 ),
-                _buildOptionButton('ADVANCED', LucideIcons.settings),
               ],
             ),
             const SizedBox(height: 12),
+            if (_selectedModel.provider != 'free') ...[
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppTheme.cardSurface.withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.glassBorder),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(LucideIcons.key, size: 16, color: AppTheme.neonCyan),
+                        const SizedBox(width: 8),
+                        Text(
+                          'YOUR API KEY (BYOK)',
+                          style: GoogleFonts.jetBrainsMono(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _apiKeyController,
+                      obscureText: true,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: Colors.black.withOpacity(0.2),
+                        hintText: 'Enter your ${_selectedModel.provider.toUpperCase()} API key...',
+                        hintStyle: TextStyle(color: AppTheme.textTertiary.withOpacity(0.5), fontSize: 13),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                          borderSide: const BorderSide(color: AppTheme.neonCyan),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             Row(
               children: [
-                Expanded(child: _buildOptionButton('ADD STYLES', LucideIcons.plus)),
+                Expanded(child: _buildOptionButton('STYLE: ${_selectedStyle.label}', _selectedStyle.id == 'none' ? LucideIcons.plus : LucideIcons.check, onTap: _showStyleSelectionSheet)),
                 const SizedBox(width: 12),
                 Expanded(child: _buildOptionButton('2 STEPS', LucideIcons.plus)),
               ],
@@ -469,7 +576,7 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
     );
   }
 
-  void _showSelectionSheet(String title, List<String> options, String currentValue, Function(String) onSelect) {
+  void _showModelSelectionSheet() {
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.bgSecondary,
@@ -483,7 +590,7 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              title,
+              'Select Model',
               style: GoogleFonts.spaceGrotesk(
                 color: Colors.white,
                 fontSize: 20,
@@ -491,9 +598,9 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
               ),
             ),
             const SizedBox(height: 20),
-            ...options.map((option) => InkWell(
+            ..._availableModels.map((model) => InkWell(
               onTap: () {
-                onSelect(option);
+                setState(() => _selectedModel = model);
                 Navigator.pop(context);
               },
               child: Container(
@@ -505,14 +612,70 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      option,
+                      model.label,
                       style: GoogleFonts.inter(
-                        color: option == currentValue ? AppTheme.neonCyan : Colors.white,
+                        color: model.id == _selectedModel.id ? AppTheme.neonCyan : Colors.white,
                         fontSize: 16,
-                        fontWeight: option == currentValue ? FontWeight.bold : FontWeight.normal,
+                        fontWeight: model.id == _selectedModel.id ? FontWeight.bold : FontWeight.normal,
                       ),
                     ),
-                    if (option == currentValue)
+                    if (model.id == _selectedModel.id)
+                      const Icon(LucideIcons.check, color: AppTheme.neonCyan, size: 20),
+                  ],
+                ),
+              ),
+            )),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showStyleSelectionSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.bgSecondary,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Select A Style',
+              style: GoogleFonts.spaceGrotesk(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 20),
+            ..._availableStyles.map((style) => InkWell(
+              onTap: () {
+                setState(() => _selectedStyle = style);
+                Navigator.pop(context);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: Colors.white.withOpacity(0.1))),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      style.label,
+                      style: GoogleFonts.inter(
+                        color: style.id == _selectedStyle.id ? AppTheme.neonCyan : Colors.white,
+                        fontSize: 16,
+                        fontWeight: style.id == _selectedStyle.id ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                    if (style.id == _selectedStyle.id)
                       const Icon(LucideIcons.check, color: AppTheme.neonCyan, size: 20),
                   ],
                 ),
@@ -572,28 +735,34 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
     );
   }
 
-  Widget _buildOptionButton(String label, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppTheme.cardSurface.withOpacity(0.5),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.glassBorder),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: Colors.white, size: 16),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: GoogleFonts.jetBrainsMono(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+  Widget _buildOptionButton(String label, IconData icon, {VoidCallback? onTap}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppTheme.cardSurface.withOpacity(0.5),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.glassBorder),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: Colors.white, size: 16),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.jetBrainsMono(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
