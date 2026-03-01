@@ -1,7 +1,9 @@
-import 'dart:ui';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:lucide_icons/lucide_icons.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/glass_button.dart';
 import '../../../widgets/glass_card.dart';
@@ -506,26 +508,10 @@ class _Step2Configure extends ConsumerWidget {
           ),
           const SizedBox(height: 24),
 
-          if (selectedTemplate.configFields.isEmpty)
-             Column(
-               crossAxisAlignment: CrossAxisAlignment.start,
-               children: [
-                 const Text('System Prompt', style: TextStyle(color: AppTheme.textPrimary)),
-                 const SizedBox(height: 8),
-                 TextField(
-                   onChanged: notifier.updatePrompt,
-                   maxLines: 6,
-                   style: const TextStyle(color: AppTheme.textPrimary),
-                   decoration: InputDecoration(
-                     hintText: 'You are a helpful assistant...',
-                     hintStyle: const TextStyle(color: AppTheme.textTertiary),
-                     filled: true,
-                     fillColor: AppTheme.glassBg,
-                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                   ),
-                 ),
-               ],
-             )
+          if (selectedTemplate.supportsKnowledgeBase)
+            _buildKnowledgeBaseConfiguration(context, ref, state, notifier)
+          else if (selectedTemplate.configFields.isEmpty)
+            _buildSystemPromptInput(notifier)
           else
             ...selectedTemplate.configFields.map((field) {
               // Skip hidden fields
@@ -668,6 +654,138 @@ class _Step2Configure extends ConsumerWidget {
           borderSide: const BorderSide(color: AppTheme.glassBorder),
         ),
       ),
+    );
+  }
+
+  Widget _buildSystemPromptInput(CreateWorkflowNotifier notifier) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('System Prompt', style: TextStyle(color: AppTheme.textPrimary)),
+        const SizedBox(height: 8),
+        TextField(
+          onChanged: notifier.updatePrompt,
+          maxLines: 6,
+          style: const TextStyle(color: AppTheme.textPrimary),
+          decoration: InputDecoration(
+            hintText: 'You are a helpful assistant...',
+            hintStyle: const TextStyle(color: AppTheme.textTertiary),
+            filled: true,
+            fillColor: AppTheme.glassBg,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildKnowledgeBaseConfiguration(
+    BuildContext context,
+    WidgetRef ref,
+    CreateWorkflowState state,
+    CreateWorkflowNotifier notifier,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Knowledge Source',
+          style: TextStyle(color: AppTheme.textPrimary, fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Upload documents that your agent will use to answer questions.',
+          style: TextStyle(color: AppTheme.textTertiary, fontSize: 13),
+        ),
+        const SizedBox(height: 16),
+        
+        // Pick files button
+        InkWell(
+          onTap: () async {
+            final result = await FilePicker.platform.pickFiles(
+              type: FileType.custom,
+              allowedExtensions: ['pdf', 'docx', 'txt', 'md'],
+              allowMultiple: true,
+            );
+            
+            if (result != null) {
+              for (var path in result.paths) {
+                if (path != null) {
+                  notifier.addFile(File(path));
+                }
+              }
+            }
+          },
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 32),
+            decoration: BoxDecoration(
+              color: AppTheme.glassBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppTheme.neonCyan.withOpacity(0.3), width: 1),
+            ),
+            child: Column(
+              children: [
+                Icon(LucideIcons.uploadCloud, color: AppTheme.neonCyan, size: 32),
+                const SizedBox(height: 12),
+                Text(
+                  'Upload Documents',
+                  style: GoogleFonts.inter(color: AppTheme.textPrimary, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'PDF, DOCX, TXT, MD (Max 10MB)',
+                  style: TextStyle(color: AppTheme.textTertiary, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        ),
+        
+        if (state.selectedFiles.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text(
+            'Selected Files (${state.selectedFiles.length})',
+            style: const TextStyle(color: AppTheme.textSecondary, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 12),
+          ListView.separated(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: state.selectedFiles.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 8),
+            itemBuilder: (context, index) {
+              final file = state.selectedFiles[index];
+              final fileName = file.path.split('/').last;
+              
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppTheme.cardSurface.withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(LucideIcons.fileText, color: AppTheme.textSecondary, size: 20),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        fileName,
+                        style: const TextStyle(color: AppTheme.textPrimary, fontSize: 14),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(LucideIcons.x, color: Colors.redAccent, size: 18),
+                      onPressed: () => notifier.removeFile(index),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ],
     );
   }
 }

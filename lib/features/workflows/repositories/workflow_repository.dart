@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
 import '../../../../services/api_service.dart';
 import '../models/workflow_model.dart';
 import '../models/template_model.dart';
+import '../models/knowledge_base_model.dart';
 
 class WorkflowRepository {
   final ApiService _apiService;
@@ -45,8 +47,6 @@ class WorkflowRepository {
         '/workflows/$id/executions',
         queryParameters: {'limit': limit.toString()},
       );
-      // Backend returns: { executions: [...], stats: {...} }
-      // OR directly an array — handle both
       if (response.data is Map) {
         final list = response.data['executions'] as List<dynamic>? ?? [];
         return list.map((e) => ExecutionHistoryModel.fromJson(e)).toList();
@@ -62,7 +62,7 @@ class WorkflowRepository {
     }
   }
 
-  /// Récupérer les stats agrégées (active bots, total runs, uptime)
+  /// Récupérer les stats agrégées
   Future<Map<String, dynamic>> getSummaryStats() async {
     try {
       final response = await _apiService.get('/workflows/summary-stats');
@@ -94,7 +94,7 @@ class WorkflowRepository {
     }
   }
 
-  /// Récupérer les templates disponibles pour une plateforme
+  /// Récupérer les templates disponibles
   Future<List<TemplateModel>> getTemplates({String platform = 'telegram'}) async {
     try {
       final response = await _apiService.get('/workflows/templates');
@@ -118,6 +118,64 @@ class WorkflowRepository {
       return WorkflowModel.fromJson(response.data);
     } catch (e) {
       _logger.e('Error creating workflow: $e');
+      rethrow;
+    }
+  }
+
+  // ========== RAG & KNOWLEDGE BASE ==========
+
+  /// Obtenir la base de connaissances d'un workflow
+  Future<KnowledgeBaseModel?> getKnowledgeBase(String workflowId) async {
+    try {
+      final response = await _apiService.get('/rag/knowledge-bases/workflow/$workflowId');
+      if (response.data['knowledgeBase'] == null) return null;
+      return KnowledgeBaseModel.fromJson(response.data['knowledgeBase']);
+    } catch (e) {
+      _logger.e('Error fetching knowledge base: $e');
+      return null;
+    }
+  }
+
+  /// Créer une base de connaissances
+  Future<KnowledgeBaseModel> createKnowledgeBase({
+    required String workflowId,
+    required String name,
+    String? description,
+  }) async {
+    try {
+      final response = await _apiService.post('/rag/knowledge-bases', data: {
+        'workflowId': workflowId,
+        'name': name,
+        'description': description,
+      });
+      return KnowledgeBaseModel.fromJson(response.data['knowledgeBase']);
+    } catch (e) {
+      _logger.e('Error creating knowledge base: $e');
+      rethrow;
+    }
+  }
+
+  /// Uploader un fichier dans la base de connaissances
+  Future<void> uploadFile(String kbId, File file) async {
+    try {
+      final fileName = file.path.split('/').last;
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(file.path, filename: fileName),
+      });
+
+      await _apiService.post('/rag/knowledge-bases/$kbId/files', data: formData);
+    } catch (e) {
+      _logger.e('Error uploading file to KB: $e');
+      rethrow;
+    }
+  }
+
+  /// Supprimer un fichier de la base de connaissances
+  Future<void> deleteFile(String kbId, String fileId) async {
+    try {
+      await _apiService.delete('/rag/knowledge-bases/$kbId/files/$fileId');
+    } catch (e) {
+      _logger.e('Error deleting file from KB: $e');
       rethrow;
     }
   }

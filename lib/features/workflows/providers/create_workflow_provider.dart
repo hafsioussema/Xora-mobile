@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/template_model.dart';
 import '../models/workflow_model.dart';
@@ -29,6 +30,7 @@ class CreateWorkflowState {
   final String discordBotToken;
   final String discordApplicationId;
   final String discordPublicKey;
+  final List<File> selectedFiles;
 
   CreateWorkflowState({
     this.currentStep = 0,
@@ -50,6 +52,7 @@ class CreateWorkflowState {
     this.discordBotToken = '',
     this.discordApplicationId = '',
     this.discordPublicKey = '',
+    this.selectedFiles = const [],
   });
 
   CreateWorkflowState copyWith({
@@ -72,6 +75,7 @@ class CreateWorkflowState {
     String? discordBotToken,
     String? discordApplicationId,
     String? discordPublicKey,
+    List<File>? selectedFiles,
   }) {
     return CreateWorkflowState(
       currentStep: currentStep ?? this.currentStep,
@@ -93,6 +97,7 @@ class CreateWorkflowState {
       discordBotToken: discordBotToken ?? this.discordBotToken,
       discordApplicationId: discordApplicationId ?? this.discordApplicationId,
       discordPublicKey: discordPublicKey ?? this.discordPublicKey,
+      selectedFiles: selectedFiles ?? this.selectedFiles,
     );
   }
 }
@@ -208,6 +213,16 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
     state = state.copyWith(discordPublicKey: key);
   }
 
+  void addFile(File file) {
+    state = state.copyWith(selectedFiles: [...state.selectedFiles, file]);
+  }
+
+  void removeFile(int index) {
+    final list = List<File>.from(state.selectedFiles);
+    list.removeAt(index);
+    state = state.copyWith(selectedFiles: list);
+  }
+
   void toggleGoogleSheetsConnection() {
     state = state.copyWith(googleSheetsConnected: !state.googleSheetsConnected);
   }
@@ -277,10 +292,30 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
 
       final workflow = await _repository.createWorkflow(data);
 
-      // Refresh list
-      _ref.refresh(workflowListProvider);
+      // Handle RAG uploads if files are selected
+      if (state.selectedFiles.isNotEmpty) {
+        try {
+          var kb = await _repository.getKnowledgeBase(workflow.id);
+          
+          // Create KB if it doesn't exist
+          kb ??= await _repository.createKnowledgeBase(
+            workflowId: workflow.id,
+            name: '${state.name} Knowledge Base',
+          );
 
-      state = state.copyWith(isLoading: false);
+          for (final file in state.selectedFiles) {
+            await _repository.uploadFile(kb.id, file);
+          }
+        } catch (kbError) {
+          // Log KB error but don't fail the whole creation if workflow exists
+          print('KB Upload Error: $kbError');
+        }
+      }
+
+      // Refresh list
+      _ref.invalidate(workflowListProvider); // Ensure fresh reload
+
+      state = state.copyWith(isLoading: false, selectedFiles: []);
       return workflow;
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
