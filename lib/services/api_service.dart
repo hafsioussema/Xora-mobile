@@ -1,6 +1,8 @@
 /// Service API pour communiquer avec le backend
 /// Centralise toutes les requêtes HTTP
 
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:logger/logger.dart';
@@ -308,6 +310,74 @@ class ApiService {
     }
   }
 
+  /// Generate smart contract with real-time SSE streaming.
+  /// Yields events: { type: 'progress'|'complete'|'error', step, message, data? }
+  ///
+  /// Usage:
+  ///   await for (final event in _apiService.generateSmartContractStream(prompt)) {
+  ///     if (event['type'] == 'complete') { ... }
+  ///   }
+  Stream<Map<String, dynamic>> generateSmartContractStream(
+    String prompt, {
+    int maxIterations = 3,
+  }) async* {
+    final token = await _getAccessToken();
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+
+    // Step 1: Init streaming job (authenticated POST)
+    final initUri = Uri.parse('$baseUrl/integration/stream/init');
+    final initResponse = await http.post(
+      initUri,
+      headers: headers,
+      body: jsonEncode({'prompt': prompt, 'maxIterations': maxIterations}),
+    );
+    if (initResponse.statusCode != 200 && initResponse.statusCode != 201) {
+      throw Exception('Stream init failed (${initResponse.statusCode}): ${initResponse.body}');
+    }
+    final jobId = (jsonDecode(initResponse.body) as Map<String, dynamic>)['jobId'] as String;
+    _logger.i('🔑 SSE Stream job: $jobId');
+
+    // Step 2: Connect to SSE stream (no auth — jobId is a one-time token)
+    final sseUri = Uri.parse('$baseUrl/integration/stream/$jobId');
+    final client = http.Client();
+    try {
+      final request = http.Request('GET', sseUri)
+        ..headers['Accept'] = 'text/event-stream'
+        ..headers['Cache-Control'] = 'no-cache';
+
+      final streamed = await client.send(request);
+
+      String buffer = '';
+      await for (final chunk in streamed.stream.transform(utf8.decoder)) {
+        buffer += chunk;
+        final lines = buffer.split('\n');
+        buffer = lines.last; // keep incomplete line in buffer
+
+        for (final line in lines.sublist(0, lines.length - 1)) {
+          if (line.startsWith('data: ')) {
+            final dataStr = line.substring(6).trim();
+            if (dataStr.isEmpty) continue;
+            try {
+              final event = jsonDecode(dataStr) as Map<String, dynamic>;
+              yield event;
+              if (event['type'] == 'complete' || event['type'] == 'error') {
+                return;
+              }
+            } catch (_) {
+              // ignore malformed events
+            }
+          }
+        }
+      }
+    } finally {
+      client.close();
+    }
+  }
+
   /// Effectuer une requête POST générique
   Future<Response> post(String path, {dynamic data}) async {
     try {
@@ -511,6 +581,32 @@ class ApiService {
     }
   }
 
+  /// Run audit on a stored contract by ID (persists result)
+  Future<Map<String, dynamic>> auditStoredContract(String contractId) async {
+    try {
+      final response = await _dio.post(
+        '/security-audit/audit/$contractId',
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Get audit history (contracts that have been audited)
+  Future<Map<String, dynamic>> getAuditHistory({int limit = 20, int skip = 0}) async {
+    try {
+      final response = await _dio.get(
+        '/security-audit/history',
+        queryParameters: {'limit': limit, 'skip': skip},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
   // ====== VISUAL EDITOR ======
 
   /// Parse Solidity code structure (functions, variables, events, etc.)
@@ -554,6 +650,205 @@ class ApiService {
       );
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  // ========== DEPLOYMENT (Hedera Testnet) ==========
+
+  /// Deploy a smart contract to Hedera testnet via service account
+  Future<Map<String, dynamic>> deployContract({
+    required String abi,
+    required String bytecode,
+    List<dynamic> constructorArgs = const [],
+    String network = 'hedera-testnet',
+    String? accountId,
+  }) async {
+    _logger.i('🚀 Deploying contract to $network');
+    try {
+      final response = await _dio.post(
+        '/deployment/deploy',
+        data: {
+          'abi': abi,
+          'bytecode': bytecode,
+          'constructorArgs': constructorArgs,
+          'network': network,
+          'accountId': accountId,
+        },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 90),
+          sendTimeout: const Duration(seconds: 15),
+        ),
+      );
+      _logger.i('✅ Deployment response: ${response.statusCode}');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('❌ Deployment failed: ${e.message}');
+      if (e.type == DioExceptionType.receiveTimeout) {
+        return {
+          'success': false,
+          'error': 'Deployment timeout (>90s). Backend may be slow or unreachable.',
+        };
+      }
+      if (e.response?.data is Map) {
+        return {
+          'success': false,
+          'error': e.response?.data['error'] ?? e.response?.data['message'] ?? e.message,
+        };
+      }
+      return {
+        'success': false,
+        'error': e.message ?? 'Deployment failed',
+      };
+    }
+  }
+
+  // ====== CROSS-CHAIN MIGRATION ======
+
+  /// Full migration pipeline: translate contract from one chain to another
+  Future<Map<String, dynamic>> migrateContract({
+    required String sourceCode,
+    required String targetChain,
+    String? sourceChain,
+    bool preserveComments = true,
+    bool optimizeForTarget = true,
+    bool includeTests = false,
+    String? customInstructions,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/migration/migrate',
+        data: {
+          'sourceCode': sourceCode,
+          'targetChain': targetChain,
+          if (sourceChain != null) 'sourceChain': sourceChain,
+          'preserveComments': preserveComments,
+          'optimizeForTarget': optimizeForTarget,
+          'includeTests': includeTests,
+          if (customInstructions != null) 'customInstructions': customInstructions,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 180)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Migration error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Detect source blockchain from code
+  Future<Map<String, dynamic>> detectChain(String sourceCode) async {
+    try {
+      final response = await _dio.post(
+        '/migration/detect',
+        data: {'sourceCode': sourceCode},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Chain detection error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Check compatibility between two chains
+  Future<Map<String, dynamic>> checkCompatibility(
+    String sourceChain,
+    String targetChain, {
+    String? sourceCode,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/migration/compatibility',
+        data: {
+          'sourceChain': sourceChain,
+          'targetChain': targetChain,
+          if (sourceCode != null) 'sourceCode': sourceCode,
+        },
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Compatibility check error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get all supported blockchains
+  Future<Map<String, dynamic>> getSupportedChains() async {
+    try {
+      final response = await _dio.get('/migration/chains');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Get chains error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  // ====== AI EDIT (for Audit Fix) ======
+
+  /// AI-assisted code editing for fixing vulnerabilities
+  Future<Map<String, dynamic>> aiEditCode(
+    String code,
+    String instruction, {
+    Map<String, int>? selection,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/ai-edit',
+        data: {
+          'code': code,
+          'instruction': instruction,
+          if (selection != null) 'selection': selection,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('AI Edit error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Re-audit with context about fixed vulnerabilities
+  Future<Map<String, dynamic>> reAuditContract(
+    String code, {
+    String? contractName,
+    bool forceRefresh = true,
+    List<Map<String, String>>? fixedVulnerabilities,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/security-audit/audit',
+        data: {
+          'code': code,
+          if (contractName != null) 'contractName': contractName,
+          'forceRefresh': forceRefresh,
+          if (fixedVulnerabilities != null) 'fixedVulnerabilities': fixedVulnerabilities,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Re-audit error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Update contract code in database
+  Future<void> updateContractCode(
+    String contractId,
+    String code, {
+    String? contractName,
+  }) async {
+    try {
+      await _dio.put(
+        '/contracts/$contractId/code',
+        data: {
+          'solidityCode': code,
+          if (contractName != null) 'contractName': contractName,
+        },
+      );
+    } on DioException catch (e) {
+      _logger.e('Update contract code error: ${e.message}');
       throw _handleError(e);
     }
   }
