@@ -187,8 +187,12 @@ class _DeploymentPanelState extends State<DeploymentPanel> {
   }
 
   Future<void> _handleDeploy() async {
-    if (widget.abi == null || widget.abi == '[]' || widget.bytecode == null || widget.bytecode == '0x') {
-      _showSnackBar('❌ Missing ABI or bytecode — cannot deploy', isError: true);
+    if (widget.abi == null || widget.abi == '[]') {
+      _showSnackBar('❌ Missing ABI — compile the contract first', isError: true);
+      return;
+    }
+    if (widget.bytecode == null || widget.bytecode == '0x' || widget.bytecode!.replaceAll(RegExp(r'^0x'), '').isEmpty) {
+      _showSnackBar('❌ Missing bytecode — compile the contract first', isError: true);
       return;
     }
 
