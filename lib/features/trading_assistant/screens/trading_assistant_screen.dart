@@ -64,7 +64,7 @@ class _TradingAssistantScreenState
       TextEditingController(text: '2.0');
   final TextEditingController _takeProfitController =
       TextEditingController(text: '5.0');
-    final TextEditingController _sandboxQtyController =
+  final TextEditingController _sandboxQtyController =
       TextEditingController(text: '100');
   final ScrollController _chatScrollController = ScrollController();
   final NumberFormat _moneyFormat =
@@ -221,7 +221,8 @@ class _TradingAssistantScreenState
     });
 
     try {
-      final strategies = await ref.read(tradingRepositoryProvider).listStrategies();
+      final strategies =
+          await ref.read(tradingRepositoryProvider).listStrategies();
       setState(() {
         _strategies = strategies;
         if (_selectedStrategyId == null && strategies.isNotEmpty) {
@@ -243,8 +244,9 @@ class _TradingAssistantScreenState
 
   Future<void> _loadStrategySignals(String strategyId) async {
     try {
-      final signals =
-          await ref.read(tradingRepositoryProvider).getStrategySignals(strategyId);
+      final signals = await ref
+          .read(tradingRepositoryProvider)
+          .getStrategySignals(strategyId);
       if (!mounted) return;
       setState(() => _strategySignals = signals);
     } catch (e) {
@@ -289,7 +291,8 @@ class _TradingAssistantScreenState
       await ref.read(tradingRepositoryProvider).evaluateStrategy(strategyId);
       await _loadStrategySignals(strategyId);
       await _loadStrategies();
-      setState(() => _strategyMessage = 'Strategy evaluated. Signals refreshed.');
+      setState(
+          () => _strategyMessage = 'Strategy evaluated. Signals refreshed.');
     } catch (e) {
       setState(() => _strategyMessage = 'Evaluation failed: $e');
     } finally {
@@ -307,9 +310,8 @@ class _TradingAssistantScreenState
             confirm: confirm,
           );
       await _loadStrategySignals(strategyId);
-      setState(() => _strategyMessage = confirm
-          ? 'Signal confirmed.'
-          : 'Signal skipped.');
+      setState(() =>
+          _strategyMessage = confirm ? 'Signal confirmed.' : 'Signal skipped.');
     } catch (e) {
       setState(() => _strategyMessage = 'Failed to confirm signal: $e');
     }
@@ -418,8 +420,7 @@ class _TradingAssistantScreenState
                         _buildBacktestTab(backtestState),
                       TradingAssistantTab.sandbox =>
                         _buildSandboxTab(chatState),
-                      TradingAssistantTab.strategies =>
-                        _buildStrategiesTab(),
+                      TradingAssistantTab.strategies => _buildStrategiesTab(),
                     },
                   ),
                 ],
@@ -561,7 +562,8 @@ class _TradingAssistantScreenState
               ),
               const SizedBox(width: 6),
               GestureDetector(
-                onTap: () => setState(() => _showMarketControls = !_showMarketControls),
+                onTap: () =>
+                    setState(() => _showMarketControls = !_showMarketControls),
                 child: Container(
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
@@ -702,32 +704,32 @@ class _TradingAssistantScreenState
         children: [
           SizedBox(
             width: 128,
-            child: buildTab(
-                TradingAssistantTab.chat, 'Assistant', Icons.smart_toy_outlined),
+            child: buildTab(TradingAssistantTab.chat, 'Assistant',
+                Icons.smart_toy_outlined),
           ),
           const SizedBox(width: 8),
           SizedBox(
             width: 128,
-            child: buildTab(
-                TradingAssistantTab.overview, 'Overview', Icons.bar_chart_rounded),
+            child: buildTab(TradingAssistantTab.overview, 'Overview',
+                Icons.bar_chart_rounded),
           ),
           const SizedBox(width: 8),
           SizedBox(
             width: 128,
-            child: buildTab(
-                TradingAssistantTab.backtest, 'Backtest', Icons.science_outlined),
+            child: buildTab(TradingAssistantTab.backtest, 'Backtest',
+                Icons.science_outlined),
           ),
           const SizedBox(width: 8),
           SizedBox(
             width: 128,
-            child: buildTab(
-                TradingAssistantTab.sandbox, 'Sandbox', Icons.account_balance_wallet_outlined),
+            child: buildTab(TradingAssistantTab.sandbox, 'Sandbox',
+                Icons.account_balance_wallet_outlined),
           ),
           const SizedBox(width: 8),
           SizedBox(
             width: 128,
-            child: buildTab(
-                TradingAssistantTab.strategies, 'Strategies', Icons.bolt_outlined),
+            child: buildTab(TradingAssistantTab.strategies, 'Strategies',
+                Icons.bolt_outlined),
           ),
         ],
       ),
@@ -1836,14 +1838,15 @@ class _TradingAssistantScreenState
                 ),
                 const SizedBox(height: 8),
                 InkWell(
-                  onTap: () =>
-                      setState(() => _showBacktestAdvanced = !_showBacktestAdvanced),
+                  onTap: () => setState(
+                      () => _showBacktestAdvanced = !_showBacktestAdvanced),
                   borderRadius: BorderRadius.circular(10),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(
                       children: [
-                        const Icon(Icons.tune, size: 14, color: AppTheme.textSecondary),
+                        const Icon(Icons.tune,
+                            size: 14, color: AppTheme.textSecondary),
                         const SizedBox(width: 6),
                         const Text(
                           'Advanced settings',
@@ -1855,7 +1858,9 @@ class _TradingAssistantScreenState
                         ),
                         const Spacer(),
                         Icon(
-                          _showBacktestAdvanced ? Icons.expand_less : Icons.expand_more,
+                          _showBacktestAdvanced
+                              ? Icons.expand_less
+                              : Icons.expand_more,
                           color: AppTheme.textSecondary,
                           size: 18,
                         ),
@@ -1898,7 +1903,8 @@ class _TradingAssistantScreenState
                               color: AppTheme.textSecondary, fontSize: 12),
                         ),
                         value: _walkForward,
-                        onChanged: (value) => setState(() => _walkForward = value),
+                        onChanged: (value) =>
+                            setState(() => _walkForward = value),
                         activeColor: AppTheme.neonCyan,
                       ),
                     ],
@@ -2214,10 +2220,12 @@ class _TradingAssistantScreenState
   Widget _buildSandboxTab(TradingChatState state) {
     final portfolio = state.portfolio;
     final loading = state.portfolioLoading;
-    final positions = portfolio?.positions ?? const <TradingPortfolioPosition>[];
+    final positions =
+        portfolio?.positions ?? const <TradingPortfolioPosition>[];
 
     return RefreshIndicator(
-      onRefresh: () => ref.read(tradingChatProvider.notifier).refreshPortfolio(),
+      onRefresh: () =>
+          ref.read(tradingChatProvider.notifier).refreshPortfolio(),
       color: AppTheme.neonCyan,
       backgroundColor: AppTheme.bgSecondary,
       child: ListView(
@@ -2255,14 +2263,16 @@ class _TradingAssistantScreenState
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
                     child: Center(
-                        child: CircularProgressIndicator(color: AppTheme.neonCyan)),
+                        child: CircularProgressIndicator(
+                            color: AppTheme.neonCyan)),
                   )
                 else if (portfolio == null)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text(
                       'Portfolio not available yet.',
-                      style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                      style: TextStyle(
+                          color: AppTheme.textSecondary, fontSize: 12),
                     ),
                   )
                 else ...[
@@ -2270,8 +2280,10 @@ class _TradingAssistantScreenState
                   Row(
                     children: [
                       Expanded(
-                        child: _metricTile('Cash',
-                            _moneyFormat.format(portfolio.usdtBalance), AppTheme.neonCyan),
+                        child: _metricTile(
+                            'Cash',
+                            _moneyFormat.format(portfolio.usdtBalance),
+                            AppTheme.neonCyan),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -2295,7 +2307,8 @@ class _TradingAssistantScreenState
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.swap_horiz, color: AppTheme.neonPurple, size: 18),
+                    const Icon(Icons.swap_horiz,
+                        color: AppTheme.neonPurple, size: 18),
                     const SizedBox(width: 8),
                     Text(
                       'Place Order',
@@ -2398,8 +2411,10 @@ class _TradingAssistantScreenState
                     label: const Text('Ask AI about sandbox'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppTheme.neonPurple,
-                      side: BorderSide(color: AppTheme.neonPurple.withOpacity(0.45)),
-                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      side: BorderSide(
+                          color: AppTheme.neonPurple.withOpacity(0.45)),
+                      textStyle: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),
@@ -2432,7 +2447,8 @@ class _TradingAssistantScreenState
                     padding: EdgeInsets.only(top: 8),
                     child: Text(
                       'No open positions yet.',
-                      style: TextStyle(color: AppTheme.textTertiary, fontSize: 12),
+                      style:
+                          TextStyle(color: AppTheme.textTertiary, fontSize: 12),
                     ),
                   )
                 else
@@ -2517,14 +2533,16 @@ class _TradingAssistantScreenState
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 12),
                     child: Center(
-                        child: CircularProgressIndicator(color: AppTheme.neonCyan)),
+                        child: CircularProgressIndicator(
+                            color: AppTheme.neonCyan)),
                   )
                 else if (_strategies.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 8),
                     child: Text(
                       'No strategies found yet.',
-                      style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                      style: TextStyle(
+                          color: AppTheme.textSecondary, fontSize: 12),
                     ),
                   )
                 else
@@ -2572,8 +2590,10 @@ class _TradingAssistantScreenState
                     label: const Text('Ask AI about strategies'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppTheme.neonPurple,
-                      side: BorderSide(color: AppTheme.neonPurple.withOpacity(0.45)),
-                      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                      side: BorderSide(
+                          color: AppTheme.neonPurple.withOpacity(0.45)),
+                      textStyle: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                   ),
                 ),
@@ -2600,8 +2620,8 @@ class _TradingAssistantScreenState
                         ),
                       ),
                       Container(
-                        padding:
-                            const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: AppTheme.glassBorder),
@@ -2690,17 +2710,17 @@ class _TradingAssistantScreenState
                       padding: EdgeInsets.only(top: 8),
                       child: Text(
                         'No recent signals.',
-                        style:
-                            TextStyle(color: AppTheme.textTertiary, fontSize: 12),
+                        style: TextStyle(
+                            color: AppTheme.textTertiary, fontSize: 12),
                       ),
                     )
                   else
                     ..._strategySignals.take(10).map((signal) {
                       final bullish = signal.direction.toLowerCase() == 'long';
-                      final color = bullish
-                          ? AppTheme.neonGreen
-                          : AppTheme.neonMagenta;
-                      final isPending = signal.status.toLowerCase() == 'pending';
+                      final color =
+                          bullish ? AppTheme.neonGreen : AppTheme.neonMagenta;
+                      final isPending =
+                          signal.status.toLowerCase() == 'pending';
 
                       return Container(
                         margin: const EdgeInsets.only(top: 8),
@@ -2721,7 +2741,8 @@ class _TradingAssistantScreenState
                                   decoration: BoxDecoration(
                                     color: color.withOpacity(0.12),
                                     borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(color: color.withOpacity(0.4)),
+                                    border: Border.all(
+                                        color: color.withOpacity(0.4)),
                                   ),
                                   child: Text(
                                     signal.direction.toUpperCase(),
@@ -2744,7 +2765,8 @@ class _TradingAssistantScreenState
                                 Text(
                                   '${(signal.confidence * 100).toStringAsFixed(0)}%',
                                   style: const TextStyle(
-                                      color: AppTheme.textSecondary, fontSize: 11),
+                                      color: AppTheme.textSecondary,
+                                      fontSize: 11),
                                 ),
                               ],
                             ),
@@ -2759,7 +2781,8 @@ class _TradingAssistantScreenState
                               Text(
                                 signal.reasons.take(2).join(' • '),
                                 style: const TextStyle(
-                                    color: AppTheme.textSecondary, fontSize: 10),
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 10),
                               ),
                             ],
                             if (isPending) ...[
@@ -2768,13 +2791,17 @@ class _TradingAssistantScreenState
                                 children: [
                                   OutlinedButton(
                                     onPressed: () => _confirmStrategySignal(
-                                        signal.signalId, true, selected!.strategyId),
+                                        signal.signalId,
+                                        true,
+                                        selected!.strategyId),
                                     child: const Text('Confirm'),
                                   ),
                                   const SizedBox(width: 8),
                                   OutlinedButton(
                                     onPressed: () => _confirmStrategySignal(
-                                        signal.signalId, false, selected!.strategyId),
+                                        signal.signalId,
+                                        false,
+                                        selected!.strategyId),
                                     child: const Text('Skip'),
                                   ),
                                 ],
@@ -2961,12 +2988,13 @@ class _TradingAssistantScreenState
           child: Column(
             children: [
               InkWell(
-                onTap: () =>
-                    setState(() => _showChatQuickPrompts = !_showChatQuickPrompts),
+                onTap: () => setState(
+                    () => _showChatQuickPrompts = !_showChatQuickPrompts),
                 borderRadius: BorderRadius.circular(10),
                 child: Row(
                   children: [
-                    const Icon(Icons.auto_awesome, size: 14, color: AppTheme.neonCyan),
+                    const Icon(Icons.auto_awesome,
+                        size: 14, color: AppTheme.neonCyan),
                     const SizedBox(width: 6),
                     const Text(
                       'Quick prompts',
@@ -2978,7 +3006,9 @@ class _TradingAssistantScreenState
                     ),
                     const Spacer(),
                     Icon(
-                      _showChatQuickPrompts ? Icons.expand_less : Icons.expand_more,
+                      _showChatQuickPrompts
+                          ? Icons.expand_less
+                          : Icons.expand_more,
                       color: AppTheme.textSecondary,
                       size: 18,
                     ),
@@ -3009,11 +3039,13 @@ class _TradingAssistantScreenState
                             ),
                             child: Row(
                               children: [
-                                Icon(prompt.icon, size: 14, color: AppTheme.neonCyan),
+                                Icon(prompt.icon,
+                                    size: 14, color: AppTheme.neonCyan),
                                 const SizedBox(width: 6),
                                 Text(prompt.label,
                                     style: const TextStyle(
-                                        color: AppTheme.textSecondary, fontSize: 11)),
+                                        color: AppTheme.textSecondary,
+                                        fontSize: 11)),
                               ],
                             ),
                           ),

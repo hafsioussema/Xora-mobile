@@ -27,7 +27,8 @@ class TradingApiService {
   void _setupDio() {
     _baseUrlCandidates = _resolveBaseUrlCandidates();
     _baseUrl = _baseUrlCandidates.first;
-    _logger.i('Trading API Base URL candidates: ${_baseUrlCandidates.join(' ')}');
+    _logger
+        .i('Trading API Base URL candidates: ${_baseUrlCandidates.join(' ')}');
     _logger.i('Trading API Base URL: $baseUrl');
     _dio = Dio(
       BaseOptions(
@@ -493,8 +494,8 @@ class TradingApiService {
       if (_shouldSendUserId(userId)) {
         payload['user_id'] = userId;
       }
-      final response =
-          await _dio.post('/api/v1/sandbox/account/reset', queryParameters: payload);
+      final response = await _dio.post('/api/v1/sandbox/account/reset',
+          queryParameters: payload);
       return Map<String, dynamic>.from(response.data as Map);
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
@@ -517,7 +518,8 @@ class TradingApiService {
       if (_shouldSendUserId(userId)) {
         params['user_id'] = userId;
       }
-      final response = await _dio.get('/api/v1/strategies', queryParameters: params);
+      final response =
+          await _dio.get('/api/v1/strategies', queryParameters: params);
       final data = response.data;
       if (data is List) return data;
       if (data is Map && data['items'] is List) return data['items'] as List;

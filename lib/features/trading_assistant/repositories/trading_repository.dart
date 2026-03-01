@@ -293,7 +293,8 @@ class TradingRepository {
     await _tradingApiService.resetSandbox(userId: userId);
   }
 
-  Future<List<TradingStrategy>> listStrategies({String userId = 'default'}) async {
+  Future<List<TradingStrategy>> listStrategies(
+      {String userId = 'default'}) async {
     final response = await _tradingApiService.listStrategies(userId: userId);
     return response
         .whereType<Map>()
@@ -326,7 +327,8 @@ class TradingRepository {
 
     return response
         .whereType<Map>()
-        .map((e) => TradingStrategySignal.fromJson(Map<String, dynamic>.from(e)))
+        .map(
+            (e) => TradingStrategySignal.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 

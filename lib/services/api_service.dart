@@ -20,7 +20,7 @@ class ApiService {
   late List<String> _baseUrlCandidates;
 
   String get baseUrl => _baseUrl;
-  
+
   factory ApiService() {
     return _instance;
   }
@@ -203,7 +203,7 @@ class ApiService {
       throw _handleError(e);
     }
   }
-  
+
   /// Obtenir les NFTs de l'utilisateur
   Future<List<dynamic>> getUserNFTs() async {
     try {
@@ -273,7 +273,8 @@ class ApiService {
   }
 
   /// VÃ©rifier une signature Web3 et lier le wallet au compte connectÃ©
-  Future<Map<String, dynamic>> verifyWalletLink(Web3VerifyRequest request) async {
+  Future<Map<String, dynamic>> verifyWalletLink(
+      Web3VerifyRequest request) async {
     try {
       final response = await _dio.post(
         '/auth/wallet/verify',
@@ -342,7 +343,8 @@ class ApiService {
           'maxIterations': maxIterations,
         },
         options: Options(
-          receiveTimeout: const Duration(seconds: 120), // AI generation can take time
+          receiveTimeout:
+              const Duration(seconds: 120), // AI generation can take time
         ),
       );
       return response.data;
@@ -407,7 +409,8 @@ class ApiService {
   }
 
   /// Select best template based on analysis
-  Future<Map<String, dynamic>> selectTemplate(Map<String, dynamic> analysis) async {
+  Future<Map<String, dynamic>> selectTemplate(
+      Map<String, dynamic> analysis) async {
     try {
       final response = await _dio.post(
         '/templates/select',
@@ -421,7 +424,8 @@ class ApiService {
   }
 
   /// Fill template with parameters to generate code
-  Future<Map<String, dynamic>> fillTemplate(String templateId, Map<String, dynamic> parameters) async {
+  Future<Map<String, dynamic>> fillTemplate(
+      String templateId, Map<String, dynamic> parameters) async {
     try {
       final response = await _dio.post(
         '/templates/fill',
@@ -482,7 +486,8 @@ class ApiService {
   // â”€â”€ Contract History â”€â”€
 
   /// List all contracts (paginated)
-  Future<Map<String, dynamic>> getContracts({int limit = 20, int skip = 0}) async {
+  Future<Map<String, dynamic>> getContracts(
+      {int limit = 20, int skip = 0}) async {
     try {
       final response = await _dio.get(
         '/contracts',
@@ -539,7 +544,8 @@ class ApiService {
   // ====== SECURITY AUDIT ======
 
   /// Run a security audit on Solidity code
-  Future<Map<String, dynamic>> auditContract(String code, {String? contractName}) async {
+  Future<Map<String, dynamic>> auditContract(String code,
+      {String? contractName}) async {
     try {
       final response = await _dio.post(
         '/security-audit/audit',
@@ -571,7 +577,8 @@ class ApiService {
   }
 
   /// AI-assisted code editing
-  Future<Map<String, dynamic>> aiEdit(String code, String instruction, {String? selection}) async {
+  Future<Map<String, dynamic>> aiEdit(String code, String instruction,
+      {String? selection}) async {
     try {
       final response = await _dio.post(
         '/codegen/editor/ai-edit',
@@ -608,7 +615,8 @@ class ApiService {
           error.response?.data['message'] ?? 'Une erreur s\'est produite';
       return Exception(message);
     } else if (error.type == DioExceptionType.connectionTimeout) {
-      return Exception('Connection timeout to $baseUrl. Verify API server is running and reachable from this device.');
+      return Exception(
+          'Connection timeout to $baseUrl. Verify API server is running and reachable from this device.');
     } else if (error.type == DioExceptionType.receiveTimeout) {
       return Exception('DÃ©lai d\'expiration de la rÃ©ception');
     } else {
