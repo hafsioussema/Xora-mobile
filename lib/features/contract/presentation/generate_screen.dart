@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -18,7 +17,6 @@ import 'components/roles_manager.dart';
 import 'components/template_selector.dart';
 import 'components/prompt_input.dart';
 import 'components/agent_orchestrator.dart';
-import 'components/code_preview.dart';
 import 'components/visual_editor.dart';
 import 'components/simulation_panel.dart';
 import 'components/security_gates.dart';
@@ -26,6 +24,7 @@ import 'components/reliability_score.dart';
 import 'components/optimizer_panel.dart';
 import 'components/generation_mode_selector.dart';
 import 'components/advanced_customizer.dart';
+import 'components/deployment_panel.dart';
 import 'package:promptchain_mobile/widgets/security_audit_panel.dart';
 import 'package:promptchain_mobile/models/security_audit_model.dart';
 import 'package:promptchain_mobile/widgets/animated_background.dart';
@@ -59,7 +58,6 @@ class _GenerateScreenState extends State<GenerateScreen>
 
   // Animation controllers
   late AnimationController _pulseController;
-  late AnimationController _shimmerController;
   int _processingStage = 0;
   final _processingStages = [
     '🔍 Analyzing your intent...',
@@ -68,6 +66,8 @@ class _GenerateScreenState extends State<GenerateScreen>
     '🔬 Compiling & verifying...',
     '✨ Almost there...',
   ];
+  // Real-time SSE message (overrides fake cycling stages when streaming)
+  String? _streamingMessage;
 
   // Advanced customization (matches web)
   List<String> _enabledFeatures = [];
@@ -85,10 +85,6 @@ class _GenerateScreenState extends State<GenerateScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1500),
     )..repeat(reverse: true);
-    _shimmerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2000),
-    )..repeat();
     _loadModePreference();
   }
 
@@ -100,7 +96,6 @@ class _GenerateScreenState extends State<GenerateScreen>
   @override
   void dispose() {
     _pulseController.dispose();
-    _shimmerController.dispose();
     super.dispose();
   }
 
@@ -250,44 +245,57 @@ class _GenerateScreenState extends State<GenerateScreen>
     }
   }
 
-  // ─── AI Mode: Full end-to-end pipeline ───
+  // ─── AI Mode: Full end-to-end pipeline with SSE streaming ───
   void _handleAIGeneration(String prompt, {String? modifiedSummary}) async {
     setState(() {
       _isProcessing = true;
       _currentStep = 1;
       _processingStage = 0;
+      _streamingMessage = '🔌 Connecting to AI...';
       _selectedTemplate = null;
       _generatedCode = null;
       _codeGeneration = null;
     });
 
-    // Cycle through processing stages for visual feedback
-    _startProcessingStages();
+    final generationPrompt = modifiedSummary != null && modifiedSummary.isNotEmpty
+        ? 'Based on this refined description: $modifiedSummary\n\nOriginal prompt: $prompt'
+        : prompt;
 
     try {
-      // If user edited the summary, prepend it to the prompt for better context
-      final generationPrompt = modifiedSummary != null && modifiedSummary.isNotEmpty
-          ? 'Based on this refined description: $modifiedSummary\n\nOriginal prompt: $prompt'
-          : prompt;
-      final result = await _apiService.generateSmartContract(generationPrompt);
-      final response = CodeGenerationResponse.fromJson(result);
+      Map<String, dynamic>? completeData;
+
+      await for (final event in _apiService.generateSmartContractStream(generationPrompt)) {
+        if (!mounted) return;
+        final type = event['type'] as String? ?? '';
+        final message = event['message'] as String? ?? '';
+
+        if (type == 'progress') {
+          setState(() => _streamingMessage = message);
+        } else if (type == 'complete') {
+          completeData = event['data'] as Map<String, dynamic>?;
+        } else if (type == 'error') {
+          throw Exception(message);
+        }
+      }
 
       if (!mounted) return;
+      if (completeData == null) throw Exception('Stream ended without result');
+
+      final response = CodeGenerationResponse.fromJson(completeData);
 
       setState(() {
         _codeGeneration = response;
         _analysisData = response.analysis;
         _generatedCode = response.codeGeneration.code;
+        _streamingMessage = null;
 
-        // Extract security audit from integrated pipeline
         if (response.securityAudit != null) {
           _securityAudit = response.securityAudit;
         }
 
-        // Always show code result (matches web behavior)
         if (response.codeGeneration.code.isNotEmpty) {
           _selectedTemplate = _buildSyntheticTemplate(response);
-          _currentStep = 3; // Show code review (matches web)
+          _currentStep = 3;
         } else {
           _currentStep = 2;
         }
@@ -296,10 +304,12 @@ class _GenerateScreenState extends State<GenerateScreen>
 
       if (response.success) {
         if (!mounted) return;
+        final savedId = completeData['savedContractId'] as String?;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '✅ Contract generated in ${response.codeGeneration.totalIterations} iteration(s)!',
+              '✅ Contract generated in ${response.codeGeneration.totalIterations} iteration(s)!'
+              '${savedId != null ? ' (saved)' : ''}',
             ),
             backgroundColor: Colors.green.shade800,
           ),
@@ -320,6 +330,7 @@ class _GenerateScreenState extends State<GenerateScreen>
       if (!mounted) return;
       setState(() {
         _isProcessing = false;
+        _streamingMessage = null;
         _currentStep = 0;
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -796,8 +807,14 @@ Output ONLY valid JSON, NO additional text.''';
                     ],
 
                     // ── Step 4: Deploy ──
-                    if (_currentStep >= 4) ...[
-                      _buildPremiumDeployButton(),
+                    if (_currentStep >= 4 && _generatedCode != null && _codeGeneration != null) ...[
+                      const SizedBox(height: 20),
+                      DeploymentPanel(
+                        code: _generatedCode!,
+                        abi: _codeGeneration!.codeGeneration.compilation.abi,
+                        bytecode: _codeGeneration!.codeGeneration.compilation.bytecode,
+                        contractName: _codeGeneration!.codeGeneration.blueprint.contractName,
+                      ),
                     ],
 
                     const SizedBox(height: 40),
@@ -1178,8 +1195,8 @@ Output ONLY valid JSON, NO additional text.''';
                     );
                   },
                   child: Text(
-                    _processingStages[_processingStage],
-                    key: ValueKey(_processingStage),
+                    _streamingMessage ?? _processingStages[_processingStage],
+                    key: ValueKey(_streamingMessage ?? _processingStage.toString()),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white,
@@ -1399,97 +1416,6 @@ Output ONLY valid JSON, NO additional text.''';
           ],
         ),
       ),
-    );
-  }
-
-  // ─── Enhancement 3: Premium Deploy Button ───
-  Widget _buildPremiumDeployButton() {
-    return AnimatedBuilder(
-      animation: _shimmerController,
-      builder: (context, child) {
-        final shimmer = _shimmerController.value;
-        return Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(top: 30),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.neonCyan.withValues(alpha: 0.2 + sin(shimmer * pi * 2) * 0.1),
-                blurRadius: 20,
-                spreadRadius: 1,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {},
-              borderRadius: BorderRadius.circular(14),
-              child: Ink(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  gradient: LinearGradient(
-                    begin: Alignment(-1.0 + shimmer * 3, 0),
-                    end: Alignment(-0.5 + shimmer * 3, 0),
-                    colors: const [
-                      AppTheme.neonCyan,
-                      Color(0xFF6D28D9),
-                      AppTheme.neonCyan,
-                    ],
-                    stops: const [0.0, 0.5, 1.0],
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        LucideIcons.rocket,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      const Text(
-                        'Deploy to Hedera',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    ).animate().fadeIn(duration: 600.ms).scale(begin: const Offset(0.95, 0.95));
-  }
-
-  // ─── Enhancement 5: Glassmorphism Card Wrapper ───
-  Widget _glassCard({required Widget child, EdgeInsets? margin, EdgeInsets? padding}) {
-    return Container(
-      margin: margin ?? const EdgeInsets.only(bottom: 16),
-      padding: padding ?? const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.03),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: child,
     );
   }
 }

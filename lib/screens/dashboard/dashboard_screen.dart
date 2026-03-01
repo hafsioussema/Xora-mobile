@@ -15,6 +15,8 @@ import '../../features/marketplace/presentation/marketplace_screen.dart';
 import '../../screens/explore/explore_screen.dart';
 import '../../screens/events/events_screen.dart';
 import '../../features/teachable/presentation/teachable_screen.dart';
+import '../../screens/audit/security_audit_screen.dart';
+import '../../screens/migration/cross_chain_migration_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -49,6 +51,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {'title': 'Security Auditor', 'desc': 'Automated code auditing', 'icon': Icons.security, 'color': AppTheme.neonGreen, 'category': 'AI HUB', 'status': 'live'},
     
     // DEV TOOLS
+    {'title': 'Cross-Chain Migration', 'desc': 'Migrate contracts across 16+ chains', 'icon': Icons.swap_horiz, 'color': AppTheme.neonPurple, 'category': 'DEV TOOLS', 'status': 'live'},
     {'title': 'API/SDK Access', 'desc': 'REST & WebSocket APIs', 'icon': Icons.code, 'color': AppTheme.neonCyan, 'category': 'DEV TOOLS', 'status': 'live'},
     {'title': 'LLM Deployment', 'desc': 'Deploy AI models on-chain', 'icon': Icons.psychology, 'color': AppTheme.neonPurple, 'category': 'DEV TOOLS', 'status': 'beta'},
     {'title': 'Multi-Chain', 'desc': 'Deploy across 5+ blockchains', 'icon': Icons.layers, 'color': AppTheme.neonGreen, 'category': 'DEV TOOLS', 'status': 'live'},
@@ -471,6 +474,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const TeachableScreen()),
+            } else if (action['title'] == 'Security Auditor') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SecurityAuditScreen()),
+              );
+            } else if (action['title'] == 'Cross-Chain Migration') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const CrossChainMigrationScreen()),
               );
             }
           },

@@ -44,8 +44,10 @@ class ContractBlueprint {
 class CompilationResult {
   final bool success;
   final List<CompilationError> errors;
+  final String? abi;
+  final String? bytecode;
 
-  CompilationResult({required this.success, required this.errors});
+  CompilationResult({required this.success, required this.errors, this.abi, this.bytecode});
 
   factory CompilationResult.fromJson(Map<String, dynamic> json) {
     return CompilationResult(
@@ -53,6 +55,8 @@ class CompilationResult {
       errors: (json['errors'] as List? ?? [])
           .map((e) => CompilationError.fromJson(e as Map<String, dynamic>))
           .toList(),
+      abi: json['abi'] as String?,
+      bytecode: json['bytecode'] as String?,
     );
   }
 }
