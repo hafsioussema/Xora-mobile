@@ -21,7 +21,7 @@ class ApiService {
   final String baseUrl = kIsWeb
       ? 'http://localhost:3001/api'
       : (defaultTargetPlatform == TargetPlatform.android
-          ? 'http://10.0.2.2:3001/api' // Android Emulator
+          ? 'http://192.168.1.121:3001/api' // Physical Device
           : 'http://127.0.0.1:3001/api'); // iOS Simulator uses localhost
   
   factory ApiService() {

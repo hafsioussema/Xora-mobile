@@ -14,6 +14,7 @@ import '../../features/nft/presentation/my_collection_screen.dart';
 import '../../features/marketplace/presentation/marketplace_screen.dart';
 import '../../screens/explore/explore_screen.dart';
 import '../../screens/events/events_screen.dart';
+import '../../features/teachable/presentation/teachable_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -42,6 +43,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {'title': 'Marketplace', 'desc': 'Buy & Sell NFTs', 'icon': Icons.storefront, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'new'},
     {'title': 'NFT Explorer', 'desc': 'Browse OpenSea Marketplace', 'icon': Icons.explore, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'new'},
     {'title': 'Events', 'desc': 'NFT campaigns & rewards', 'icon': Icons.event, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'new'},
+    {'title': 'Teachable AI', 'desc': 'Train custom AI models on-device', 'icon': Icons.psychology_alt, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'new'},
     {'title': 'AI News Bot', 'desc': 'Real-time blockchain summaries', 'icon': Icons.newspaper, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Web3 Chatbot', 'desc': 'Your personal crypto expert', 'icon': Icons.chat_bubble_outline, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Security Auditor', 'desc': 'Automated code auditing', 'icon': Icons.security, 'color': AppTheme.neonGreen, 'category': 'AI HUB', 'status': 'live'},
@@ -464,6 +466,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const EventsScreen()),
+              );
+            } else if (action['title'] == 'Teachable AI') {
+               Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const TeachableScreen()),
               );
             }
           },

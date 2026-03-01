@@ -59,6 +59,14 @@ dependencies:
   fl_chart: ^1.1.1
   webview_flutter: ^4.13.1
 
+  # Teachable Machine (on-device ML)
+  camera: ^0.11.0+2
+  tflite_flutter: ^0.11.0
+  image_picker: ^1.1.2
+  image: ^4.3.0
+  path_provider: ^2.1.5
+  share_plus: ^10.1.4
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -74,4 +82,5 @@ flutter:
   assets:
 
     - assets/images/
+    - assets/models/
     - .env
