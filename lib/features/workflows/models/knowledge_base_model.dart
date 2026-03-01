@@ -17,13 +17,13 @@ class KnowledgeBaseModel {
 
   factory KnowledgeBaseModel.fromJson(Map<String, dynamic> json) {
     return KnowledgeBaseModel(
-      id: json['_id'] ?? '',
-      userId: json['userId'] ?? '',
-      workflowId: json['workflowId'] ?? '',
-      name: json['name'] ?? '',
-      description: json['description'],
+      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
+      userId: json['userId']?.toString() ?? '',
+      workflowId: json['workflowId']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+      description: json['description']?.toString(),
       files: (json['files'] as List<dynamic>?)
-              ?.map((e) => KBFileModel.fromJson(e))
+              ?.map((e) => KBFileModel.fromJson(Map<String, dynamic>.from(e as Map)))
               .toList() ??
           [],
     );
@@ -31,7 +31,7 @@ class KnowledgeBaseModel {
 
   Map<String, dynamic> toJson() {
     return {
-      '_id': id,
+      'id': id,
       'userId': userId,
       'workflowId': workflowId,
       'name': name,
@@ -62,27 +62,38 @@ class KBFileModel {
 
   factory KBFileModel.fromJson(Map<String, dynamic> json) {
     return KBFileModel(
-      id: json['_id'] ?? '',
-      originalname: json['originalname'] ?? '',
-      filename: json['filename'] ?? '',
-      mimetype: json['mimetype'] ?? '',
-      size: json['size'] ?? 0,
-      status: json['status'] ?? 'pending',
-      createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'])
-          : DateTime.now(),
+      id: json['id']?.toString() ?? json['_id']?.toString() ?? '',
+      originalname: json['originalName']?.toString() ?? json['originalname']?.toString() ?? '',
+      filename: json['filename']?.toString() ?? '',
+      mimetype: json['mimeType']?.toString() ?? json['mimetype']?.toString() ?? '',
+      size: (json['size'] ?? 0).toInt(),
+      status: json['status']?.toString() ?? 'active',
+      createdAt: _parseDate(json['uploadedAt'] ?? json['createdAt']),
     );
+  }
+
+  static DateTime _parseDate(dynamic date) {
+    if (date == null) return DateTime.now();
+    if (date is DateTime) return date;
+    if (date is String && date.isNotEmpty) {
+      try {
+        return DateTime.parse(date);
+      } catch (_) {
+        return DateTime.now();
+      }
+    }
+    return DateTime.now();
   }
 
   Map<String, dynamic> toJson() {
     return {
-      '_id': id,
-      'originalname': originalname,
+      'id': id,
+      'originalName': originalname,
       'filename': filename,
-      'mimetype': mimetype,
+      'mimeType': mimetype,
       'size': size,
       'status': status,
-      'createdAt': createdAt.toIso8601String(),
+      'uploadedAt': createdAt.toIso8601String(),
     };
   }
 }
