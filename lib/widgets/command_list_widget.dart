@@ -93,24 +93,26 @@ class _CommandListWidgetState extends ConsumerState<CommandListWidget> {
                     children: [
                       Expanded(
                         child: _buildInput(
-                          value: item['command'],
+                          value: item['command'] ?? '',
                           hint: '/command',
                           onChanged: (v) => _updateItem(index, 'command', v),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildInput(
-                          value: item['description'],
-                          hint: 'Description',
-                          onChanged: (v) => _updateItem(index, 'description', v),
+                      if (item.containsKey('description')) ...[                      
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _buildInput(
+                            value: item['description'] ?? '',
+                            hint: 'Description',
+                            onChanged: (v) => _updateItem(index, 'description', v),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 12),
                   _buildInput(
-                    value: item['response'],
+                    value: item['response'] ?? '',
                     hint: 'Response message...',
                     maxLines: 2,
                     onChanged: (v) => _updateItem(index, 'response', v),

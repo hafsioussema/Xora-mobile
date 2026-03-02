@@ -12,7 +12,12 @@ import '../../features/workflows/screens/workflows_screen.dart';
 import '../../features/nft/presentation/nft_generation_screen.dart';
 import '../../features/nft/presentation/my_collection_screen.dart';
 import '../../features/trading_assistant/screens/trading_assistant_screen.dart';
+import '../../features/marketplace/presentation/marketplace_screen.dart';
 import '../../screens/explore/explore_screen.dart';
+import '../../screens/events/events_screen.dart';
+import '../../features/teachable/presentation/teachable_screen.dart';
+import '../../screens/audit/security_audit_screen.dart';
+import '../../screens/migration/cross_chain_migration_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -38,12 +43,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
     {'title': 'Trading Assistant', 'desc': 'AI-powered signals & bots', 'icon': Icons.trending_up, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'NFT Generator', 'desc': 'Create unique NFT artwork', 'icon': Icons.palette, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'beta'},
     {'title': 'My Collection', 'desc': 'Manage your NFT gallery', 'icon': Icons.collections, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
+    {'title': 'Marketplace', 'desc': 'Buy & Sell NFTs', 'icon': Icons.storefront, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'new'},
     {'title': 'NFT Explorer', 'desc': 'Browse OpenSea Marketplace', 'icon': Icons.explore, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'new'},
+    {'title': 'Events', 'desc': 'NFT campaigns & rewards', 'icon': Icons.event, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'new'},
+    {'title': 'Teachable AI', 'desc': 'Train custom AI models on-device', 'icon': Icons.psychology_alt, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'new'},
     {'title': 'AI News Bot', 'desc': 'Real-time blockchain summaries', 'icon': Icons.newspaper, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Web3 Chatbot', 'desc': 'Your personal crypto expert', 'icon': Icons.chat_bubble_outline, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
     {'title': 'Security Auditor', 'desc': 'Automated code auditing', 'icon': Icons.security, 'color': AppTheme.neonGreen, 'category': 'AI HUB', 'status': 'live'},
     
     // DEV TOOLS
+    {'title': 'Cross-Chain Migration', 'desc': 'Migrate contracts across 16+ chains', 'icon': Icons.swap_horiz, 'color': AppTheme.neonPurple, 'category': 'DEV TOOLS', 'status': 'live'},
     {'title': 'API/SDK Access', 'desc': 'REST & WebSocket APIs', 'icon': Icons.code, 'color': AppTheme.neonCyan, 'category': 'DEV TOOLS', 'status': 'live'},
     {'title': 'LLM Deployment', 'desc': 'Deploy AI models on-chain', 'icon': Icons.psychology, 'color': AppTheme.neonPurple, 'category': 'DEV TOOLS', 'status': 'beta'},
     {'title': 'Multi-Chain', 'desc': 'Deploy across 5+ blockchains', 'icon': Icons.layers, 'color': AppTheme.neonGreen, 'category': 'DEV TOOLS', 'status': 'live'},
@@ -456,6 +465,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
                Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const ExploreScreen()),
+              );
+            } else if (action['title'] == 'Marketplace') {
+               Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const MarketplaceScreen()),
+              );
+            } else if (action['title'] == 'Events') {
+               Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const EventsScreen()),
+              );
+            } else if (action['title'] == 'Teachable AI') {
+               Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const TeachableScreen()),
+              );
+            } else if (action['title'] == 'Security Auditor') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const SecurityAuditScreen()),
+              );
+            } else if (action['title'] == 'Cross-Chain Migration') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const CrossChainMigrationScreen()),
               );
             }
           },
