@@ -402,3 +402,111 @@ BlockchainEcosystem _parseEcosystem(String value) {
   }
   return BlockchainEcosystem.ethereum;
 }
+
+// ═══════════════════════════════════════════════════════
+// Deployment (Post-Migration)
+// ═══════════════════════════════════════════════════════
+
+class TestnetInfo {
+  final String id;
+  final String name;
+  final String ecosystem;
+
+  TestnetInfo({required this.id, required this.name, required this.ecosystem});
+
+  factory TestnetInfo.fromJson(Map<String, dynamic> json) {
+    return TestnetInfo(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      ecosystem: json['ecosystem'] as String? ?? '',
+    );
+  }
+}
+
+class MigrationDeploymentInfo {
+  final bool canDeployDirectly;
+  final String deploymentNetwork;
+  final String reason;
+  final List<String> instructions;
+  final List<TestnetInfo> availableTestnets;
+  final List<String> requiredTools;
+  final String documentationUrl;
+
+  MigrationDeploymentInfo({
+    required this.canDeployDirectly,
+    required this.deploymentNetwork,
+    required this.reason,
+    required this.instructions,
+    required this.availableTestnets,
+    required this.requiredTools,
+    required this.documentationUrl,
+  });
+
+  factory MigrationDeploymentInfo.fromJson(Map<String, dynamic> json) {
+    return MigrationDeploymentInfo(
+      canDeployDirectly: json['canDeployDirectly'] as bool? ?? false,
+      deploymentNetwork: json['deploymentNetwork'] as String? ?? '',
+      reason: json['reason'] as String? ?? '',
+      instructions: (json['instructions'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
+      availableTestnets: (json['availableTestnets'] as List<dynamic>?)
+              ?.map((e) => TestnetInfo.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+      requiredTools: (json['requiredTools'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
+      documentationUrl: json['documentationUrl'] as String? ?? '',
+    );
+  }
+}
+
+class MigrationDeployResponse {
+  final bool success;
+  final bool deployed;
+  final String targetChain;
+  final MigrationDeploymentInfo? deploymentInfo;
+  final String? contractAddress;
+  final String? transactionHash;
+  final String? explorerUrl;
+  final String? network;
+  final bool? compilationRequired;
+  final String? deploymentGuide;
+  final String? error;
+
+  MigrationDeployResponse({
+    required this.success,
+    required this.deployed,
+    required this.targetChain,
+    this.deploymentInfo,
+    this.contractAddress,
+    this.transactionHash,
+    this.explorerUrl,
+    this.network,
+    this.compilationRequired,
+    this.deploymentGuide,
+    this.error,
+  });
+
+  factory MigrationDeployResponse.fromJson(Map<String, dynamic> json) {
+    return MigrationDeployResponse(
+      success: json['success'] as bool? ?? false,
+      deployed: json['deployed'] as bool? ?? false,
+      targetChain: json['targetChain'] as String? ?? '',
+      deploymentInfo: json['deploymentInfo'] != null
+          ? MigrationDeploymentInfo.fromJson(
+              json['deploymentInfo'] as Map<String, dynamic>)
+          : null,
+      contractAddress: json['contractAddress'] as String?,
+      transactionHash: json['transactionHash'] as String?,
+      explorerUrl: json['explorerUrl'] as String?,
+      network: json['network'] as String?,
+      compilationRequired: json['compilationRequired'] as bool?,
+      deploymentGuide: json['deploymentGuide'] as String?,
+      error: json['error'] as String?,
+    );
+  }
+}

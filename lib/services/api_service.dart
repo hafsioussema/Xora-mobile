@@ -912,6 +912,60 @@ class ApiService {
     }
   }
 
+  /// Get deployment info for a target chain (EVM = direct deploy, non-EVM = guided)
+  Future<Map<String, dynamic>> getDeploymentInfo(String chain) async {
+    try {
+      final response = await _dio.get(
+        '/migration/deploy-info',
+        queryParameters: {'chain': chain},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Deploy info error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Deploy a migrated contract (EVM chains = direct, non-EVM = guide)
+  Future<Map<String, dynamic>> deployMigratedContract({
+    String? migrationId,
+    required String migratedCode,
+    required String targetChain,
+    String? network,
+    String? privateKey,
+    List<dynamic>? constructorArgs,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/migration/deploy',
+        data: {
+          if (migrationId != null) 'migrationId': migrationId,
+          'migratedCode': migratedCode,
+          'targetChain': targetChain,
+          if (network != null) 'network': network,
+          if (privateKey != null) 'privateKey': privateKey,
+          if (constructorArgs != null) 'constructorArgs': constructorArgs,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Deploy contract error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get all deployable networks
+  Future<Map<String, dynamic>> getDeployableNetworks() async {
+    try {
+      final response = await _dio.get('/migration/deploy-networks');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Deploy networks error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ====== AI EDIT (for Audit Fix) ======
 
   /// AI-assisted code editing for fixing vulnerabilities
