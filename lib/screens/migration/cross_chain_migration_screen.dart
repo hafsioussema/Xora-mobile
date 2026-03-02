@@ -44,6 +44,12 @@ class _CrossChainMigrationScreenState extends State<CrossChainMigrationScreen>
   final _pipelineLabels = ['Detect Chain', 'Analyze Compatibility', 'AI Translation', 'Self-Review'];
   final _pipelineStatus = <String>['waiting', 'waiting', 'waiting', 'waiting'];
 
+  // Deployment
+  MigrationDeploymentInfo? _deployInfo;
+  MigrationDeployResponse? _deployResult;
+  bool _isDeploying = false;
+  String _selectedNetwork = '';
+
   // Animation
   late AnimationController _pulseCtrl;
 
@@ -140,6 +146,9 @@ class _CrossChainMigrationScreenState extends State<CrossChainMigrationScreen>
       final migrationResult = MigrationResponse.fromJson(json);
       setState(() => _result = migrationResult);
       _showSnack('Migration complete! ${migrationResult.stats.confidenceScore}% confidence');
+
+      // Fetch deployment info
+      _fetchDeployInfo();
     } catch (e) {
       final failedIdx = _pipelineStatus.indexOf('running');
       if (failedIdx >= 0) _updatePipeline(failedIdx, 'error');
@@ -177,6 +186,53 @@ class _CrossChainMigrationScreenState extends State<CrossChainMigrationScreen>
     Future.delayed(const Duration(seconds: 2), () {
       if (mounted) setState(() => _copied = false);
     });
+  }
+
+  // ── Fetch deployment info ──
+  Future<void> _fetchDeployInfo() async {
+    if (_targetChain == null) return;
+    try {
+      final json = await ApiService().getDeploymentInfo(_targetChain!.name);
+      final info = MigrationDeploymentInfo.fromJson(json);
+      setState(() {
+        _deployInfo = info;
+        if (info.availableTestnets.isNotEmpty) {
+          _selectedNetwork = info.availableTestnets.first.id;
+        }
+      });
+    } catch (_) {
+      setState(() => _deployInfo = null);
+    }
+  }
+
+  // ── Deploy migrated contract ──
+  Future<void> _handleDeploy() async {
+    if (_result == null || _targetChain == null) return;
+    setState(() {
+      _isDeploying = true;
+      _deployResult = null;
+    });
+    try {
+      final json = await ApiService().deployMigratedContract(
+        migrationId: _result!.migrationId,
+        migratedCode: _result!.migratedCode,
+        targetChain: _targetChain!.name,
+        network: _selectedNetwork.isNotEmpty ? _selectedNetwork : null,
+      );
+      final res = MigrationDeployResponse.fromJson(json);
+      setState(() => _deployResult = res);
+      if (res.deployed && res.contractAddress != null) {
+        _showSnack('Deployed! Contract: ${res.contractAddress!.substring(0, 10)}...');
+      } else if (!res.deployed && res.deploymentGuide != null) {
+        _showSnack('Deployment guide generated');
+      } else {
+        _showSnack(res.error ?? 'Deployment failed', isError: true);
+      }
+    } catch (e) {
+      _showSnack('Deployment failed: $e', isError: true);
+    } finally {
+      setState(() => _isDeploying = false);
+    }
   }
 
   Color _sevColor(String sev) {
@@ -236,6 +292,8 @@ class _CrossChainMigrationScreenState extends State<CrossChainMigrationScreen>
                                 _buildTabs(),
                                 const SizedBox(height: 12),
                                 _buildTabContent(),
+                                const SizedBox(height: 20),
+                                _buildDeploySection(),
                               ],
                               const SizedBox(height: 32),
                             ],
@@ -1254,6 +1312,334 @@ class _CrossChainMigrationScreenState extends State<CrossChainMigrationScreen>
                 style: const TextStyle(fontFamily: 'JetBrains Mono', fontSize: 11, color: Colors.white70, height: 1.5),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════
+  //  DEPLOY SECTION
+  // ═══════════════════════════════════════════
+  Widget _buildDeploySection() {
+    return GlassCard(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFF8B5CF6), Color(0xFF06B6D4)]),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.rocket_launch, size: 18, color: Colors.white),
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                'Post-Migration Deployment',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Colors.white),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          if (_deployInfo != null) ...[
+            // Deploy type badge
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: _deployInfo!.canDeployDirectly
+                    ? const Color(0xFF22C55E).withOpacity(0.1)
+                    : const Color(0xFF8B5CF6).withOpacity(0.1),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: _deployInfo!.canDeployDirectly
+                      ? const Color(0xFF22C55E).withOpacity(0.25)
+                      : const Color(0xFF8B5CF6).withOpacity(0.25),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _deployInfo!.canDeployDirectly ? Icons.check_circle : Icons.menu_book,
+                    size: 14,
+                    color: _deployInfo!.canDeployDirectly ? const Color(0xFF22C55E) : const Color(0xFFA78BFA),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _deployInfo!.canDeployDirectly ? 'Direct Deployment (EVM)' : 'Guided Deployment (Non-EVM)',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: _deployInfo!.canDeployDirectly ? const Color(0xFF22C55E) : const Color(0xFFA78BFA),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+
+            // Reason
+            Text(
+              _deployInfo!.reason,
+              style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.5), height: 1.5),
+            ),
+            const SizedBox(height: 16),
+
+            // EVM: Direct deploy
+            if (_deployInfo!.canDeployDirectly) ...[
+              if (_deployInfo!.availableTestnets.isNotEmpty) ...[
+                Text('Network', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.white.withOpacity(0.5), letterSpacing: 0.5)),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.04),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white.withOpacity(0.1)),
+                  ),
+                  child: DropdownButton<String>(
+                    value: _selectedNetwork.isNotEmpty ? _selectedNetwork : null,
+                    isExpanded: true,
+                    dropdownColor: const Color(0xFF1A1A2E),
+                    underline: const SizedBox(),
+                    style: const TextStyle(color: Colors.white70, fontSize: 13),
+                    items: _deployInfo!.availableTestnets.map((net) {
+                      return DropdownMenuItem(value: net.id, child: Text(net.name));
+                    }).toList(),
+                    onChanged: (val) => setState(() => _selectedNetwork = val ?? ''),
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              // Deploy button
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: _isDeploying ? null : _handleDeploy,
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    backgroundColor: const Color(0xFF8B5CF6),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: _isDeploying
+                      ? const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                            SizedBox(width: 10),
+                            Text('Deploying...', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                          ],
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.rocket_launch, size: 16, color: Colors.white),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Deploy to ${_deployInfo?.availableTestnets.where((n) => n.id == _selectedNetwork).firstOrNull?.name ?? _selectedNetwork}',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14),
+                            ),
+                          ],
+                        ),
+                ),
+              ),
+            ],
+
+            // Non-EVM: guided instructions
+            if (!_deployInfo!.canDeployDirectly) ...[
+              if (_deployInfo!.requiredTools.isNotEmpty) ...[
+                Row(
+                  children: [
+                    Icon(Icons.terminal, size: 14, color: Colors.white.withOpacity(0.7)),
+                    const SizedBox(width: 6),
+                    Text('Required Tools', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white.withOpacity(0.7))),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: _deployInfo!.requiredTools.map((tool) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8B5CF6).withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFF8B5CF6).withOpacity(0.2)),
+                      ),
+                      child: Text(tool, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFA78BFA), fontFamily: 'JetBrains Mono')),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              if (_deployInfo!.instructions.isNotEmpty) ...[
+                Row(
+                  children: [
+                    Icon(Icons.menu_book, size: 14, color: Colors.white.withOpacity(0.7)),
+                    const SizedBox(width: 6),
+                    Text('Deployment Steps', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white.withOpacity(0.7))),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ...List.generate(_deployInfo!.instructions.length, (i) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${i + 1}. ', style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.5), fontWeight: FontWeight.w600)),
+                        Expanded(
+                          child: Text(
+                            _deployInfo!.instructions[i],
+                            style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.6), fontFamily: 'JetBrains Mono', height: 1.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                const SizedBox(height: 12),
+              ],
+
+              if (_deployInfo!.documentationUrl.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF06B6D4).withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFF06B6D4).withOpacity(0.2)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.open_in_new, size: 13, color: Color(0xFF06B6D4)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Official Documentation',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF06B6D4)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+
+            // Deploy Result
+            if (_deployResult != null) ...[
+              const SizedBox(height: 20),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: _deployResult!.deployed
+                      ? const Color(0xFF22C55E).withOpacity(0.06)
+                      : const Color(0xFF8B5CF6).withOpacity(0.06),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: _deployResult!.deployed
+                        ? const Color(0xFF22C55E).withOpacity(0.2)
+                        : const Color(0xFF8B5CF6).withOpacity(0.2),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          _deployResult!.deployed ? Icons.check_circle : Icons.info_outline,
+                          size: 16,
+                          color: _deployResult!.deployed ? const Color(0xFF22C55E) : const Color(0xFFA78BFA),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          _deployResult!.deployed ? 'Contract Deployed!' : 'Deployment Guide Generated',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: _deployResult!.deployed ? const Color(0xFF22C55E) : const Color(0xFFA78BFA),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_deployResult!.deployed) ...[
+                      const SizedBox(height: 12),
+                      _deployResultRow('Address', _deployResult!.contractAddress ?? ''),
+                      if (_deployResult!.transactionHash != null)
+                        _deployResultRow('Tx Hash', _deployResult!.transactionHash!),
+                      if (_deployResult!.network != null)
+                        _deployResultRow('Network', _deployResult!.network!),
+                    ],
+                    if (!_deployResult!.deployed && _deployResult!.deploymentGuide != null) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withOpacity(0.3),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: Colors.white.withOpacity(0.06)),
+                        ),
+                        child: SelectableText(
+                          _deployResult!.deploymentGuide!,
+                          style: TextStyle(fontFamily: 'JetBrains Mono', fontSize: 10, color: Colors.white.withOpacity(0.7), height: 1.5),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      GestureDetector(
+                        onTap: () => _copyToClipboard(_deployResult!.deploymentGuide!),
+                        child: Row(
+                          children: [
+                            Icon(Icons.copy, size: 12, color: Colors.white.withOpacity(0.3)),
+                            const SizedBox(width: 4),
+                            Text('Copy Guide', style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.3))),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ] else ...[
+            // Loading state
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white.withOpacity(0.4))),
+                    const SizedBox(width: 12),
+                    Text('Loading deployment info...', style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.4))),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _deployResultRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.white.withOpacity(0.4), letterSpacing: 0.5)),
+          const SizedBox(height: 2),
+          SelectableText(
+            value,
+            style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.8), fontFamily: 'JetBrains Mono'),
           ),
         ],
       ),
