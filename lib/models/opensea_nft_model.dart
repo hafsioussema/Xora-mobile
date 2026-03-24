@@ -19,7 +19,7 @@ class OpenSeaNftModel {
     return OpenSeaNftModel(
       name: json['name'] ?? '${json['collection'] ?? 'NFT'} #${json['identifier'] ?? ''}',
       description: json['description'] ?? '',
-      imageUrl: json['display_image_url'] ?? json['image_url'] ?? '',
+      imageUrl: json['display_image_url'] ?? '',
       collectionName: json['collection'] ?? 'Unknown Collection',
       permalink: json['opensea_url'] ?? '',
     );

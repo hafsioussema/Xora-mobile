@@ -1,8 +1,11 @@
-/// Service API pour communiquer avec le backend
-/// Centralise toutes les requêtes HTTP
+﻿/// Service API pour communiquer avec le backend
+/// Centralise toutes les requÃªtes HTTP
 
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logger/logger.dart';
 import '../models/auth_request_model.dart';
 import '../models/auth_response_model.dart';
@@ -14,16 +17,12 @@ class ApiService {
   late Dio _dio;
   late Logger _logger;
   late LocalStorageService _storageService;
+  late String _baseUrl;
+  late List<String> _baseUrlCandidates;
+  String? _lastConnectivityFailureSummary;
 
-  // For iOS Simulator: use localhost or 127.0.0.1
-  // For Android Emulator: use 10.0.2.2
-  // For Physical Device: use your computer's local IP (192.168.1.124)
-  final String baseUrl = kIsWeb
-      ? 'http://localhost:3001/api'
-      : (defaultTargetPlatform == TargetPlatform.android
-          ? 'http://10.0.2.2:3001/api' // Android Emulator
-          : 'http://127.0.0.1:3001/api'); // iOS Simulator uses localhost
-  
+  String get baseUrl => _baseUrl;
+
   factory ApiService() {
     return _instance;
   }
@@ -34,10 +33,14 @@ class ApiService {
   }
 
   void _setupDio() {
-    _logger.i('🌐 API Base URL: $baseUrl');
+    _baseUrlCandidates = _resolveBaseUrlCandidates();
+    _baseUrl = _baseUrlCandidates.first;
+    _logger.i('API Base URL candidates: ${_baseUrlCandidates.join(' ')}');
+    _logger.i('API Base URL: $baseUrl');
     _dio = Dio(BaseOptions(
       baseUrl: baseUrl,
-      connectTimeout: const Duration(seconds: 30),
+      connectTimeout: const Duration(seconds: 10),
+      sendTimeout: const Duration(seconds: 30),
       receiveTimeout: const Duration(seconds: 30),
       headers: {
         'Content-Type': 'application/json',
@@ -56,13 +59,24 @@ class ApiService {
           return handler.next(options);
         },
         onResponse: (response, handler) {
+          _lastConnectivityFailureSummary = null;
           _logger.i('Response: ${response.statusCode}');
           return handler.next(response);
         },
         onError: (error, handler) async {
-          _logger.e('Error: ${error.message}');
+          _logger.e(
+            'Error [${error.type}] on ${error.requestOptions.method} ${error.requestOptions.baseUrl}${error.requestOptions.path}: ${error.message}',
+          );
 
-          // Gérer les erreurs 401 (Unauthorized)
+          if (_isRecoverableNetworkError(error) &&
+              error.requestOptions.extra['_base_url_retry'] != true) {
+            final recovered = await _retryWithAlternateBaseUrl(error);
+            if (recovered != null) {
+              return handler.resolve(recovered);
+            }
+          }
+
+          // GÃ©rer les erreurs 401 (Unauthorized)
           if (error.response?.statusCode == 401) {
             return handler.next(error);
           }
@@ -70,6 +84,53 @@ class ApiService {
         },
       ),
     );
+  }
+
+  bool _isRecoverableNetworkError(DioException error) {
+    return error.type == DioExceptionType.connectionError ||
+        error.type == DioExceptionType.connectionTimeout;
+  }
+
+  Future<Response<dynamic>?> _retryWithAlternateBaseUrl(
+      DioException error) async {
+    final current = _dio.options.baseUrl;
+    final attempted = <String>[current];
+    final alternates =
+        _baseUrlCandidates.where((candidate) => candidate != current).toList();
+
+    for (final candidate in alternates) {
+      attempted.add(candidate);
+      try {
+        final request = error.requestOptions;
+        final retried = request.copyWith(
+          baseUrl: candidate,
+          connectTimeout: const Duration(seconds: 3),
+          extra: {
+            ...request.extra,
+            '_base_url_retry': true,
+          },
+        );
+        final response = await _dio.fetch<dynamic>(retried);
+        _dio.options.baseUrl = candidate;
+        _baseUrl = candidate;
+        _lastConnectivityFailureSummary = null;
+        _logger.w('Switched API Base URL to fallback: $candidate');
+        return response;
+      } catch (retryError) {
+        if (retryError is DioException) {
+          _logger.w(
+            'Fallback failed [$candidate] (${retryError.type}): ${retryError.message}',
+          );
+        }
+        continue;
+      }
+    }
+
+    _lastConnectivityFailureSummary = attempted.join(', ');
+    _logger.e(
+      'All API candidates failed for ${error.requestOptions.method} ${error.requestOptions.path}. Tried: $_lastConnectivityFailureSummary',
+    );
+    return null;
   }
 
   void setStorageService(LocalStorageService storageService) {
@@ -106,7 +167,7 @@ class ApiService {
     }
   }
 
-  /// Rafraîchir le token d'accès
+  /// RafraÃ®chir le token d'accÃ¨s
   Future<Map<String, dynamic>> refreshToken(String refreshToken) async {
     try {
       final response = await _dio.post(
@@ -120,13 +181,13 @@ class ApiService {
     }
   }
 
-  /// Déconnexion utilisateur
+  /// DÃ©connexion utilisateur
   Future<void> logout() async {
     try {
       await _dio.post('/auth/logout');
     } on DioException catch (e) {
-      // Pour le logout, on ignore les erreurs 401 (token expiré/invalide)
-      // car le but est d'invalider le token côté serveur
+      // Pour le logout, on ignore les erreurs 401 (token expirÃ©/invalide)
+      // car le but est d'invalider le token cÃ´tÃ© serveur
       if (e.response?.statusCode == 401) {
         _logger.w('Token already invalidated (401), proceeding with logout');
         return;
@@ -138,7 +199,7 @@ class ApiService {
 
   // ========== UTILISATEUR ==========
 
-  /// Obtenir le profil de l'utilisateur connecté
+  /// Obtenir le profil de l'utilisateur connectÃ©
   Future<Map<String, dynamic>> getCurrentUser() async {
     try {
       final response = await _dio.get('/users/me');
@@ -149,7 +210,7 @@ class ApiService {
     }
   }
 
-  /// Mettre à jour le profil utilisateur
+  /// Mettre Ã  jour le profil utilisateur
   Future<Map<String, dynamic>> updateProfile(Map<String, dynamic> data) async {
     try {
       final response = await _dio.put('/users/profile', data: data);
@@ -159,7 +220,7 @@ class ApiService {
       throw _handleError(e);
     }
   }
-  
+
   /// Obtenir les NFTs de l'utilisateur
   Future<List<dynamic>> getUserNFTs() async {
     try {
@@ -182,6 +243,35 @@ class ApiService {
     }
   }
 
+  /// Generate a new NFT
+  Future<Map<String, dynamic>> generateNFT({
+    required String prompt,
+    required String type,
+    required String modelId,
+    required String provider,
+    String? apiKey,
+    String? style,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/nft/generate',
+        data: {
+          'prompt': prompt,
+          'type': type,
+          'modelId': modelId,
+          'provider': provider,
+          if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
+          if (style != null && style != 'none') 'style': style,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Generate NFT error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   // ========== WEB3 AUTHENTICATION ==========
 
   /// Obtenir un nonce pour l'authentification Web3
@@ -198,7 +288,7 @@ class ApiService {
     }
   }
 
-  /// Vérifier une signature Web3 et s'authentifier
+  /// VÃ©rifier une signature Web3 et s'authentifier
   Future<AuthResponse> verifyWeb3Signature(Web3VerifyRequest request) async {
     try {
       final response = await _dio.post(
@@ -214,7 +304,7 @@ class ApiService {
 
   // ========== WALLET LINKING (FLOW A) ==========
 
-  /// Obtenir un nonce pour lier un wallet au compte connecté
+  /// Obtenir un nonce pour lier un wallet au compte connectÃ©
   Future<Web3NonceResponse> getWalletLinkNonce(String walletAddress) async {
     try {
       final response = await _dio.get(
@@ -228,8 +318,9 @@ class ApiService {
     }
   }
 
-  /// Vérifier une signature Web3 et lier le wallet au compte connecté
-  Future<Map<String, dynamic>> verifyWalletLink(Web3VerifyRequest request) async {
+  /// VÃ©rifier une signature Web3 et lier le wallet au compte connectÃ©
+  Future<Map<String, dynamic>> verifyWalletLink(
+      Web3VerifyRequest request) async {
     try {
       final response = await _dio.post(
         '/auth/wallet/verify',
@@ -242,7 +333,7 @@ class ApiService {
     }
   }
 
-  /// Délier le wallet du compte connecté
+  /// DÃ©lier le wallet du compte connectÃ©
   Future<Map<String, dynamic>> unlinkWallet() async {
     try {
       final response = await _dio.post('/auth/wallet/disconnect');
@@ -271,7 +362,7 @@ class ApiService {
 
   // ========== GENERIC REST METHODS ==========
 
-  /// Effectuer une requête GET générique
+  /// Effectuer une requÃªte GET gÃ©nÃ©rique
   Future<Response> get(String path,
       {Map<String, dynamic>? queryParameters}) async {
     try {
@@ -284,7 +375,7 @@ class ApiService {
 
   // ========== AI CODE GENERATION (Phase 3) ==========
 
-  /// Generate smart contract using AI — end-to-end pipeline
+  /// Generate smart contract using AI â€” end-to-end pipeline
   /// POST /api/integration/analyze-and-generate
   Future<Map<String, dynamic>> generateSmartContract(
     String prompt, {
@@ -298,13 +389,84 @@ class ApiService {
           'maxIterations': maxIterations,
         },
         options: Options(
-          receiveTimeout: const Duration(seconds: 120), // AI generation can take time
+          receiveTimeout:
+              const Duration(seconds: 120), // AI generation can take time
         ),
       );
       return response.data;
     } on DioException catch (e) {
       _logger.e('AI Code Generation error: ${e.message}');
       throw _handleError(e);
+    }
+  }
+
+  /// Generate smart contract with real-time SSE streaming.
+  /// Yields events: { type: 'progress'|'complete'|'error', step, message, data? }
+  ///
+  /// Usage:
+  ///   await for (final event in _apiService.generateSmartContractStream(prompt)) {
+  ///     if (event['type'] == 'complete') { ... }
+  ///   }
+  Stream<Map<String, dynamic>> generateSmartContractStream(
+    String prompt, {
+    int maxIterations = 3,
+  }) async* {
+    final token = await _getAccessToken();
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+
+    // Step 1: Init streaming job (authenticated POST)
+    final initUri = Uri.parse('$baseUrl/integration/stream/init');
+    final initResponse = await http.post(
+      initUri,
+      headers: headers,
+      body: jsonEncode({'prompt': prompt, 'maxIterations': maxIterations}),
+    );
+    if (initResponse.statusCode != 200 && initResponse.statusCode != 201) {
+      throw Exception(
+          'Stream init failed (${initResponse.statusCode}): ${initResponse.body}');
+    }
+    final jobId = (jsonDecode(initResponse.body)
+        as Map<String, dynamic>)['jobId'] as String;
+    _logger.i('🔑 SSE Stream job: $jobId');
+
+    // Step 2: Connect to SSE stream (no auth — jobId is a one-time token)
+    final sseUri = Uri.parse('$baseUrl/integration/stream/$jobId');
+    final client = http.Client();
+    try {
+      final request = http.Request('GET', sseUri)
+        ..headers['Accept'] = 'text/event-stream'
+        ..headers['Cache-Control'] = 'no-cache';
+
+      final streamed = await client.send(request);
+
+      String buffer = '';
+      await for (final chunk in streamed.stream.transform(utf8.decoder)) {
+        buffer += chunk;
+        final lines = buffer.split('\n');
+        buffer = lines.last; // keep incomplete line in buffer
+
+        for (final line in lines.sublist(0, lines.length - 1)) {
+          if (line.startsWith('data: ')) {
+            final dataStr = line.substring(6).trim();
+            if (dataStr.isEmpty) continue;
+            try {
+              final event = jsonDecode(dataStr) as Map<String, dynamic>;
+              yield event;
+              if (event['type'] == 'complete' || event['type'] == 'error') {
+                return;
+              }
+            } catch (_) {
+              // ignore malformed events
+            }
+          }
+        }
+      }
+    } finally {
+      client.close();
     }
   }
 
@@ -331,7 +493,7 @@ class ApiService {
     }
   }
 
-  /// Effectuer une requête PUT générique
+  /// Effectuer une requÃªte PUT gÃ©nÃ©rique
   Future<Response> put(String path, {dynamic data}) async {
     try {
       return await _dio.put(path, data: data);
@@ -352,7 +514,7 @@ class ApiService {
     }
   }
 
-  /// Effectuer une requête PATCH générique
+  /// Effectuer une requÃªte PATCH gÃ©nÃ©rique
   Future<Response> patch(String path, {dynamic data}) async {
     try {
       return await _dio.patch(path, data: data);
@@ -363,7 +525,8 @@ class ApiService {
   }
 
   /// Select best template based on analysis
-  Future<Map<String, dynamic>> selectTemplate(Map<String, dynamic> analysis) async {
+  Future<Map<String, dynamic>> selectTemplate(
+      Map<String, dynamic> analysis) async {
     try {
       final response = await _dio.post(
         '/templates/select',
@@ -377,7 +540,8 @@ class ApiService {
   }
 
   /// Fill template with parameters to generate code
-  Future<Map<String, dynamic>> fillTemplate(String templateId, Map<String, dynamic> parameters) async {
+  Future<Map<String, dynamic>> fillTemplate(
+      String templateId, Map<String, dynamic> parameters) async {
     try {
       final response = await _dio.post(
         '/templates/fill',
@@ -419,7 +583,7 @@ class ApiService {
     }
   }
 
-  /// Effectuer une requête DELETE générique
+  /// Effectuer une requÃªte DELETE gÃ©nÃ©rique
   Future<Response> delete(String path, {dynamic data}) async {
     try {
       return await _dio.delete(path, data: data);
@@ -435,10 +599,11 @@ class ApiService {
     return await _storageService.getAccessToken();
   }
 
-  // ── Contract History ──
+  // â”€â”€ Contract History â”€â”€
 
   /// List all contracts (paginated)
-  Future<Map<String, dynamic>> getContracts({int limit = 20, int skip = 0}) async {
+  Future<Map<String, dynamic>> getContracts(
+      {int limit = 20, int skip = 0}) async {
     try {
       final response = await _dio.get(
         '/contracts',
@@ -495,7 +660,8 @@ class ApiService {
   // ====== SECURITY AUDIT ======
 
   /// Run a security audit on Solidity code
-  Future<Map<String, dynamic>> auditContract(String code, {String? contractName}) async {
+  Future<Map<String, dynamic>> auditContract(String code,
+      {String? contractName}) async {
     try {
       final response = await _dio.post(
         '/security-audit/audit',
@@ -504,6 +670,33 @@ class ApiService {
           if (contractName != null) 'contractName': contractName,
         },
         options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Run audit on a stored contract by ID (persists result)
+  Future<Map<String, dynamic>> auditStoredContract(String contractId) async {
+    try {
+      final response = await _dio.post(
+        '/security-audit/audit/$contractId',
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  /// Get audit history (contracts that have been audited)
+  Future<Map<String, dynamic>> getAuditHistory(
+      {int limit = 20, int skip = 0}) async {
+    try {
+      final response = await _dio.get(
+        '/security-audit/history',
+        queryParameters: {'limit': limit, 'skip': skip},
       );
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
@@ -527,7 +720,8 @@ class ApiService {
   }
 
   /// AI-assisted code editing
-  Future<Map<String, dynamic>> aiEdit(String code, String instruction, {String? selection}) async {
+  Future<Map<String, dynamic>> aiEdit(String code, String instruction,
+      {String? selection}) async {
     try {
       final response = await _dio.post(
         '/codegen/editor/ai-edit',
@@ -558,17 +752,382 @@ class ApiService {
     }
   }
 
+  // ====== MARKETPLACE ======
+
+  /// Obtenir les listings natifs de la plateforme (Platform Tab)
+  Future<Map<String, dynamic>> getPlatformListings({
+    int page = 1,
+    int limit = 20,
+    String? chain,
+    String? sortBy,
+  }) async {
+    try {
+      final response = await _dio.get(
+        '/marketplace/listings',
+        queryParameters: {
+          'page': page,
+          'limit': limit,
+          if (chain != null && chain.isNotEmpty && chain != 'All')
+            'chain': chain,
+          if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+        },
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Get platform listings error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  // ========== DEPLOYMENT (Hedera Testnet) ==========
+
+  /// Deploy a smart contract to Hedera testnet via service account
+  Future<Map<String, dynamic>> deployContract({
+    required String abi,
+    required String bytecode,
+    List<dynamic> constructorArgs = const [],
+    String network = 'hedera-testnet',
+    String? accountId,
+  }) async {
+    _logger.i('🚀 Deploying contract to $network');
+    try {
+      final response = await _dio.post(
+        '/deployment/deploy',
+        data: {
+          'abi': abi,
+          'bytecode': bytecode,
+          'constructorArgs': constructorArgs,
+          'network': network,
+          'accountId': accountId,
+        },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 90),
+          sendTimeout: const Duration(seconds: 15),
+        ),
+      );
+      _logger.i('✅ Deployment response: ${response.statusCode}');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('❌ Deployment failed: ${e.message}');
+      if (e.type == DioExceptionType.receiveTimeout) {
+        return {
+          'success': false,
+          'error':
+              'Deployment timeout (>90s). Backend may be slow or unreachable.',
+        };
+      }
+      if (e.response?.data is Map) {
+        return {
+          'success': false,
+          'error': e.response?.data['error'] ??
+              e.response?.data['message'] ??
+              e.message,
+        };
+      }
+      return {
+        'success': false,
+        'error': e.message ?? 'Deployment failed',
+      };
+    }
+  }
+
+  // ====== CROSS-CHAIN MIGRATION ======
+
+  /// Full migration pipeline: translate contract from one chain to another
+  Future<Map<String, dynamic>> migrateContract({
+    required String sourceCode,
+    required String targetChain,
+    String? sourceChain,
+    bool preserveComments = true,
+    bool optimizeForTarget = true,
+    bool includeTests = false,
+    String? customInstructions,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/migration/migrate',
+        data: {
+          'sourceCode': sourceCode,
+          'targetChain': targetChain,
+          if (sourceChain != null) 'sourceChain': sourceChain,
+          'preserveComments': preserveComments,
+          'optimizeForTarget': optimizeForTarget,
+          'includeTests': includeTests,
+          if (customInstructions != null)
+            'customInstructions': customInstructions,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 180)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Migration error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Detect source blockchain from code
+  Future<Map<String, dynamic>> detectChain(String sourceCode) async {
+    try {
+      final response = await _dio.post(
+        '/migration/detect',
+        data: {'sourceCode': sourceCode},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Chain detection error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Check compatibility between two chains
+  Future<Map<String, dynamic>> checkCompatibility(
+    String sourceChain,
+    String targetChain, {
+    String? sourceCode,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/migration/compatibility',
+        data: {
+          'sourceChain': sourceChain,
+          'targetChain': targetChain,
+          if (sourceCode != null) 'sourceCode': sourceCode,
+        },
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Compatibility check error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get all supported blockchains
+  Future<Map<String, dynamic>> getSupportedChains() async {
+    try {
+      final response = await _dio.get('/migration/chains');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Get chains error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get deployment info for a target chain (EVM = direct deploy, non-EVM = guided)
+  Future<Map<String, dynamic>> getDeploymentInfo(String chain) async {
+    try {
+      final response = await _dio.get(
+        '/migration/deploy-info',
+        queryParameters: {'chain': chain},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Deploy info error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Deploy a migrated contract (EVM chains = direct, non-EVM = guide)
+  Future<Map<String, dynamic>> deployMigratedContract({
+    String? migrationId,
+    required String migratedCode,
+    required String targetChain,
+    String? network,
+    String? privateKey,
+    List<dynamic>? constructorArgs,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/migration/deploy',
+        data: {
+          if (migrationId != null) 'migrationId': migrationId,
+          'migratedCode': migratedCode,
+          'targetChain': targetChain,
+          if (network != null) 'network': network,
+          if (privateKey != null) 'privateKey': privateKey,
+          if (constructorArgs != null) 'constructorArgs': constructorArgs,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Deploy contract error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get all deployable networks
+  Future<Map<String, dynamic>> getDeployableNetworks() async {
+    try {
+      final response = await _dio.get('/migration/deploy-networks');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Deploy networks error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  // ====== AI EDIT (for Audit Fix) ======
+
+  /// AI-assisted code editing for fixing vulnerabilities
+  Future<Map<String, dynamic>> aiEditCode(
+    String code,
+    String instruction, {
+    Map<String, int>? selection,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/codegen/editor/ai-edit',
+        data: {
+          'code': code,
+          'instruction': instruction,
+          if (selection != null) 'selection': selection,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('AI Edit error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Re-audit with context about fixed vulnerabilities
+  Future<Map<String, dynamic>> reAuditContract(
+    String code, {
+    String? contractName,
+    bool forceRefresh = true,
+    List<Map<String, String>>? fixedVulnerabilities,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/security-audit/audit',
+        data: {
+          'code': code,
+          if (contractName != null) 'contractName': contractName,
+          'forceRefresh': forceRefresh,
+          if (fixedVulnerabilities != null)
+            'fixedVulnerabilities': fixedVulnerabilities,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 120)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Re-audit error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Obtenir les NFTs en live depuis d'autres plateformes (Live Market Tab)
+  Future<Map<String, dynamic>> getLiveListings({
+    int page = 1,
+    int limit = 20,
+    String? chain,
+  }) async {
+    try {
+      final response = await _dio.get(
+        '/marketplace/live-listings',
+        queryParameters: {
+          'page': page,
+          'limit': limit,
+          if (chain != null && chain.isNotEmpty && chain != 'All')
+            'chain': chain,
+        },
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Get live listings error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Update contract code in database
+  Future<void> updateContractCode(
+    String contractId,
+    String code, {
+    String? contractName,
+  }) async {
+    try {
+      await _dio.put(
+        '/contracts/$contractId/code',
+        data: {
+          'solidityCode': code,
+          if (contractName != null) 'contractName': contractName,
+        },
+      );
+    } on DioException catch (e) {
+      _logger.e('Update contract code error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
   Exception _handleError(DioException error) {
     if (error.response != null) {
       final message =
           error.response?.data['message'] ?? 'Une erreur s\'est produite';
       return Exception(message);
+    } else if (error.type == DioExceptionType.connectionError) {
+      final tried = _lastConnectivityFailureSummary;
+      return Exception(
+          'API unreachable from this device. Verify backend is running on 0.0.0.0:3001, firewall allows port 3001, and set API_BASE_URL / API_BASE_URL_ANDROID in .env. ${tried != null ? 'Tried: $tried' : ''}');
     } else if (error.type == DioExceptionType.connectionTimeout) {
-      return Exception('Délai d\'expiration de la connexion');
+      final tried = _lastConnectivityFailureSummary;
+      return Exception(
+          'Connection timeout to API server. Verify backend is running on 0.0.0.0:3001, same network routing, and firewall rules. ${tried != null ? 'Tried: $tried' : 'Current base URL: $baseUrl'}');
     } else if (error.type == DioExceptionType.receiveTimeout) {
-      return Exception('Délai d\'expiration de la réception');
+      return Exception('DÃ©lai d\'expiration de la rÃ©ception');
     } else {
-      return Exception(error.message ?? 'Erreur réseau inconnue');
+      return Exception(error.message ?? 'Erreur rÃ©seau inconnue');
     }
+  }
+
+  List<String> _resolveBaseUrlCandidates() {
+    final candidates = <String>[];
+    final envBaseUrl = dotenv.env['API_BASE_URL']?.trim();
+    final androidOverride = dotenv.env['API_BASE_URL_ANDROID']?.trim();
+
+    String normalize(String value) {
+      final parsed = Uri.tryParse(value);
+      if (parsed == null || parsed.host.isEmpty) return value;
+      final hasApiPath = parsed.path.endsWith('/api');
+      final normalizedPath = hasApiPath
+          ? parsed.path
+          : (parsed.path.isEmpty ? '/api' : '${parsed.path}/api');
+      final normalized = parsed.replace(path: normalizedPath);
+      return normalized.toString().replaceAll(RegExp(r'/$'), '');
+    }
+
+    void addCandidate(String? value) {
+      final v = value?.trim();
+      if (v == null || v.isEmpty) return;
+      final normalized = normalize(v);
+      if (!candidates.contains(normalized)) {
+        candidates.add(normalized);
+      }
+    }
+
+    if (kIsWeb) {
+      addCandidate(envBaseUrl);
+      addCandidate('http://localhost:3001/api');
+      addCandidate('http://127.0.0.1:3001/api');
+      return candidates;
+    }
+
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      // Android emulator maps host loopback to 10.0.2.2
+      addCandidate(androidOverride);
+      addCandidate('http://10.0.2.2:3001/api');
+      // Genymotion emulator mapping
+      addCandidate('http://10.0.3.2:3001/api');
+      addCandidate('http://127.0.0.1:3001/api');
+      addCandidate('http://localhost:3001/api');
+      addCandidate(envBaseUrl);
+      return candidates;
+    }
+
+    // iOS simulator can access host machine via localhost.
+    addCandidate(envBaseUrl);
+    addCandidate('http://localhost:3001/api');
+    addCandidate('http://127.0.0.1:3001/api');
+    return candidates;
   }
 }

@@ -11,6 +11,8 @@ import 'screens/dashboard/dashboard_screen.dart';
 import 'theme/app_theme.dart';
 import 'features/contract/presentation/generate_screen.dart';
 import 'screens/history/contract_history_screen.dart';
+import 'screens/audit/security_audit_screen.dart';
+import 'screens/migration/cross_chain_migration_screen.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
@@ -80,6 +82,8 @@ class MyApp extends StatelessWidget {
         '/register': (context) => const RegisterScreen(),
         '/smart-contract': (context) => const GenerateScreen(),
         '/history': (context) => const ContractHistoryScreen(),
+        '/audit': (context) => const SecurityAuditScreen(),
+        '/migrate': (context) => const CrossChainMigrationScreen(),
       },
     );
   }
