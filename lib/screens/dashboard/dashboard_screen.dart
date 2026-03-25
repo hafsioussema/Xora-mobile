@@ -18,6 +18,7 @@ import '../../screens/events/events_screen.dart';
 import '../../features/teachable/presentation/teachable_screen.dart';
 import '../../screens/audit/security_audit_screen.dart';
 import '../../screens/migration/cross_chain_migration_screen.dart';
+import '../../screens/chat/chat_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -485,6 +486,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const SecurityAuditScreen()),
+              );
+            } else if (action['title'] == 'Web3 Chatbot') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => const ChatScreen()),
               );
             } else if (action['title'] == 'Cross-Chain Migration') {
               Navigator.push(
