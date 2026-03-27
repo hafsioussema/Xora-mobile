@@ -39,7 +39,7 @@ class ChatMessage {
 }
 
 class ChatApiService {
-  final String baseUrl = ApiService.baseUrl;
+  final String baseUrl = ApiService().baseUrl;
   
   Future<ChatMessage> sendMessage(String text, List<ChatMessage> history) async {
     try {

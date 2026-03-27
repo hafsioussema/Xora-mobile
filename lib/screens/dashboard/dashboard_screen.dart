@@ -7,6 +7,9 @@ import '../../viewmodels/auth_viewmodel.dart';
 import '../../widgets/link_wallet_button.dart';
 import '../../widgets/glass_card.dart';
 import '../../widgets/animated_background.dart';
+import '../../widgets/pct_balance_badge.dart';
+import '../../widgets/buy_coins_sheet.dart';
+import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
 import '../../features/workflows/screens/workflows_screen.dart';
 import '../../features/nft/presentation/nft_generation_screen.dart';
@@ -35,6 +38,19 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   String? _activeCategory;
   final TextEditingController _searchController = TextEditingController();
+  int _pctBalance = 0;
+  final _api = ApiService();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBalance();
+  }
+
+  Future<void> _loadBalance() async {
+    final balance = await _api.getMyPctBalance();
+    if (mounted) setState(() => _pctBalance = balance);
+  }
 
   final List<Map<String, dynamic>> _allActions = [
     // AI HUB
@@ -106,12 +122,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       const SizedBox(height: 32),
 
                       // Wallet Link Card
-                      const GlassCard(
-                        padding: EdgeInsets.all(20),
+                      GlassCard(
+                        padding: const EdgeInsets.all(20),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            const Row(
                               children: [
                                 Icon(Icons.account_balance_wallet, color: AppTheme.neonCyan, size: 24),
                                 SizedBox(width: 12),
@@ -125,8 +141,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 ),
                               ],
                             ),
-                            SizedBox(height: 16),
-                            LinkWalletButton(),
+                            const SizedBox(height: 16),
+                            LinkWalletButton(onSuccess: _loadBalance),
                           ],
                         ),
                       ),
@@ -178,7 +194,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildStatsRow() {
     final stats = [
       {'label': 'AI AGENTS', 'value': '13', 'color': AppTheme.neonCyan},
-      {'label': 'SEC SCORE', 'value': '99.7%', 'color': AppTheme.neonGreen},
+      {'label': 'PCT BALANCE', 'value': _pctBalance.toString(), 'color': AppTheme.neonGreen},
       {'label': 'CHAINS', 'value': '5+', 'color': AppTheme.neonPurple},
     ];
 
@@ -293,34 +309,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'WELCOME BACK,',
-              style: GoogleFonts.jetBrainsMono(
-                color: AppTheme.textTertiary,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            ShaderMask(
-              shaderCallback: (bounds) => AppTheme.primaryGradient.createShader(
-                Rect.fromLTWH(0, 0, bounds.width, bounds.height),
-              ),
-              child: Text(
-                authVM.user?.firstName.toUpperCase() ?? 'GUEST',
-                style: GoogleFonts.spaceGrotesk(
-                  color: Colors.white,
-                  fontSize: 28,
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'WELCOME BACK,',
+                style: GoogleFonts.jetBrainsMono(
+                  color: AppTheme.textTertiary,
+                  fontSize: 12,
                   fontWeight: FontWeight.bold,
                 ),
               ),
-            ),
-          ],
+              ShaderMask(
+                shaderCallback: (bounds) => AppTheme.primaryGradient.createShader(
+                  Rect.fromLTWH(0, 0, bounds.width, bounds.height),
+                ),
+                child: Text(
+                  authVM.user?.firstName.toUpperCase() ?? 'GUEST',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.spaceGrotesk(
+                    color: Colors.white,
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         Row(
           children: [
+            PctBalanceBadge(
+              balance: _pctBalance,
+              onTap: () => BuyCoinsSheet.show(
+                context,
+                currentBalance: _pctBalance,
+                onPurchaseComplete: _loadBalance,
+              ),
+            ),
+            const SizedBox(width: 8),
             _buildNotificationBell(),
             const SizedBox(width: 8),
             _buildUserAvatar(authVM.user?.firstName ?? 'U'),
