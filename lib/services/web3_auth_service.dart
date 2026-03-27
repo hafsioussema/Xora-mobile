@@ -311,6 +311,58 @@ class Web3AuthService {
     }
   }
 
+  // ========== HBAR TRANSFER (Purchase PCT) ==========
+
+  /// Send HBAR to treasury via WalletConnect (user approves in HashPack)
+  /// Returns transaction hash on success, throws on failure/rejection
+  Future<String> sendHbarTransfer({
+    required String treasuryEvmAddress,
+    required double amountHbar,
+  }) async {
+    if (_appKitModal == null || !isConnected || _appKitModal!.session == null) {
+      throw Exception('Wallet not connected');
+    }
+
+    final fromAddress = connectedAddress;
+    if (fromAddress == null) {
+      throw Exception('No wallet address found');
+    }
+
+    // Convert HBAR to wei (1 HBAR = 10^18 tinybar on Hedera EVM)
+    final weiAmount = BigInt.from(amountHbar * 1e18);
+    final hexValue = '0x${weiAmount.toRadixString(16)}';
+
+    final chainId = _appKitModal!.selectedChain?.chainId ?? 'eip155:296';
+    _logger.i('Sending $amountHbar HBAR ($hexValue wei) from $fromAddress to $treasuryEvmAddress on chain $chainId');
+
+    try {
+      final txHash = await _appKitModal!.request(
+        topic: _appKitModal!.session!.topic,
+        chainId: chainId,
+        request: SessionRequestParams(
+          method: 'eth_sendTransaction',
+          params: [
+            {
+              'from': fromAddress,
+              'to': treasuryEvmAddress,
+              'value': hexValue,
+              'data': '0x',
+            }
+          ],
+        ),
+      );
+
+      _logger.i('Transaction hash: $txHash');
+      return txHash as String;
+    } catch (e) {
+      _logger.e('HBAR transfer error: $e');
+      if (e.toString().contains('rejected') || e.toString().contains('cancelled') || e.toString().contains('denied')) {
+        throw Exception('Transaction rejected in wallet');
+      }
+      rethrow;
+    }
+  }
+
   // ========== WALLET LINKING (FLOW A) ==========
 
   /// Link a wallet to an existing user account (already authenticated)
@@ -333,27 +385,55 @@ class Web3AuthService {
         // Create a Completer for the connection result
         _connectionCompleter = Completer<bool>();
 
-        // Fire-and-forget modal open
-        openModal().then((_) {
+        // Open modal and wait for it to be shown
+        try {
+          await openModal();
           _logger.i('AppKit modal opened for wallet linking');
-        }).catchError((e) {
-          _logger.e('Modal error (link, async): $e');
-          if (_connectionCompleter != null && !_connectionCompleter!.isCompleted) {
-            _connectionCompleter!.complete(false);
+        } catch (e) {
+          _logger.e('Modal error (link): $e');
+          _connectionCompleter = null;
+          throw Exception('Could not open wallet modal. Please try again.');
+        }
+
+        // Poll: detect connection OR modal dismissed (every 500ms, max 30s)
+        // This resolves the completer early if the user closes the modal
+        Timer? pollTimer;
+        int pollCount = 0;
+        pollTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
+          pollCount++;
+          if (_connectionCompleter == null || _connectionCompleter!.isCompleted) {
+            timer.cancel();
+            return;
+          }
+          // Log every 5 seconds for debugging
+          if (pollCount % 10 == 0) {
+            _logger.i('Poll check #$pollCount — isOpen: ${_appKitModal?.isOpen}, isConnected: $isConnected');
+          }
+          // If connected, the _onModalConnect callback already completes it
+          // If modal was closed without connecting, detect via isOpen
+          if (_appKitModal != null && !_appKitModal!.isOpen && !isConnected) {
+            _logger.i('Modal dismissed without connection (poll #$pollCount)');
+            if (!_connectionCompleter!.isCompleted) {
+              _connectionCompleter!.complete(false);
+            }
+            timer.cancel();
           }
         });
 
-        // Wait for event-based connection (120s timeout)
         final connected = await _connectionCompleter!.future
-            .timeout(const Duration(seconds: 120), onTimeout: () {
-          _logger.e('Wallet link connection timeout after 120s');
+            .timeout(const Duration(seconds: 30), onTimeout: () {
+          _logger.e('Wallet link connection timeout after 30s — isOpen: ${_appKitModal?.isOpen}');
           return false;
         });
 
+        pollTimer.cancel();
         _connectionCompleter = null;
 
         if (!connected || !isConnected) {
-          throw Exception('Wallet connection timeout or cancelled');
+          throw Exception(
+            'Wallet not connected. Make sure you have a wallet app (e.g. HashPack) '
+            'installed on a real device — wallet linking does not work on the iOS Simulator.',
+          );
         }
       }
 

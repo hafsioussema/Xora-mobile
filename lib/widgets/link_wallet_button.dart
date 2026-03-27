@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../theme/app_theme.dart';
+import '../services/api_service.dart';
+import 'buy_coins_sheet.dart';
 
 /// Widget pour lier un wallet à un compte existant (FLOW A)
 /// Utilisé dans le Dashboard pour permettre aux utilisateurs
@@ -74,21 +76,17 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
 
       setState(() => _isConnecting = false);
 
-      // Don't show error if linking was cancelled due to screen being closed
-      if (e.toString().contains('cancelled')) {
-        return;
-      }
-
       // Extract meaningful error message
-      String errorMessage = 'Error: ';
-      if (e.toString().contains('AppKit') || e.toString().contains('WalletConnect')) {
-        errorMessage = 'Could not open WalletConnect. Check your internet connection.';
-      } else if (e.toString().contains('timeout')) {
-        errorMessage = 'Timeout exceeded. Please try again.';
-      } else if (e.toString().contains('already linked')) {
+      String errorMessage;
+      final errStr = e.toString().replaceAll('Exception: ', '');
+      if (errStr.contains('Could not open wallet modal')) {
+        errorMessage = 'Could not open wallet modal. Check your internet connection.';
+      } else if (errStr.contains('already linked')) {
         errorMessage = 'This wallet is already linked to another account.';
+      } else if (errStr.contains('not connected') || errStr.contains('select a wallet')) {
+        errorMessage = errStr;
       } else {
-        errorMessage += e.toString().replaceAll('Exception: ', '');
+        errorMessage = errStr;
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -174,6 +172,7 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header: WALLET CONNECTED + network badge
           Row(
             children: [
               const Icon(Icons.check_circle, color: AppTheme.neonCyan, size: 20),
@@ -186,9 +185,27 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
                   fontWeight: FontWeight.bold,
                 ),
               ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.neonPurple.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppTheme.neonPurple.withOpacity(0.3)),
+                ),
+                child: Text(
+                  'TESTNET',
+                  style: GoogleFonts.jetBrainsMono(
+                    color: AppTheme.neonPurple,
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
+          // Wallet address
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -212,22 +229,63 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: TextButton.icon(
-              onPressed: authVM.isLoading ? null : () => _confirmUnlink(authVM),
-              icon: authVM.isLoading
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.link_off, size: 16),
-              label: Text('UNLINK WALLET', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold)),
-              style: TextButton.styleFrom(
-                foregroundColor: AppTheme.neonMagenta,
+          const SizedBox(height: 12),
+          // Action buttons row: Buy PCT + Unlink
+          Row(
+            children: [
+              // Buy PCT Button
+              Expanded(
+                child: SizedBox(
+                  height: 40,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _openBuySheet(context),
+                    icon: const Icon(Icons.monetization_on, size: 16),
+                    label: Text(
+                      'BUY PCT',
+                      style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.neonGreen,
+                      foregroundColor: AppTheme.bgPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 10),
+              // Unlink button
+              SizedBox(
+                height: 40,
+                child: TextButton.icon(
+                  onPressed: authVM.isLoading ? null : () => _confirmUnlink(authVM),
+                  icon: authVM.isLoading
+                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.link_off, size: 14),
+                  label: Text('UNLINK', style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.bold)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.neonMagenta,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _openBuySheet(BuildContext context) async {
+    final balance = await ApiService().getMyPctBalance();
+    if (!mounted) return;
+    BuyCoinsSheet.show(
+      context,
+      currentBalance: balance,
+      onPurchaseComplete: () {
+        // Trigger dashboard refresh if parent provided callback
+        widget.onSuccess?.call();
+      },
     );
   }
 
