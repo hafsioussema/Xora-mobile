@@ -1080,6 +1080,151 @@ class ApiService {
     }
   }
 
+  // ========== PCT BALANCE (JWT-protected) ==========
+
+  /// Get current user's PCT balance
+  Future<int> getMyPctBalance() async {
+    try {
+      final response = await _dio.get('/users/my-balance');
+      return (response.data['pctBalance'] as num?)?.toInt() ?? 0;
+    } on DioException catch (e) {
+      _logger.e('PCT balance error: ${e.message}');
+      return 0;
+    }
+  }
+
+  /// Credit PCT tokens to current user (after HBAR purchase)
+  Future<Map<String, dynamic>> creditCoins(int amount) async {
+    try {
+      final response = await _dio.post(
+        '/users/credit-coins',
+        data: {'amount': amount},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Credit coins error: ${e.message}');
+      return {'success': false, 'error': e.message ?? 'Credit failed'};
+    }
+  }
+
+  /// Deduct PCT tokens from current user (after contract generation)
+  Future<Map<String, dynamic>> deductCoins(int amount, {String reason = 'contract-generation'}) async {
+    try {
+      final response = await _dio.post(
+        '/users/deduct-coins',
+        data: {'amount': amount, 'reason': reason},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Deduct coins error: ${e.message}');
+      return {'success': false, 'error': e.message ?? 'Deduction failed'};
+    }
+  }
+
+  /// Get treasury account ID for token purchases
+  Future<String?> getTreasuryAccountId() async {
+    try {
+      final response = await _dio.get('/deployment/treasury');
+      return response.data['treasuryAccountId'] as String?;
+    } on DioException catch (e) {
+      _logger.e('Treasury error: ${e.message}');
+      return null;
+    }
+  }
+
+  /// Get full treasury info (accountId + EVM address) for wallet transactions
+  Future<Map<String, dynamic>?> getTreasuryInfo() async {
+    try {
+      final response = await _dio.get('/deployment/treasury');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Treasury info error: ${e.message}');
+      return null;
+    }
+  }
+
+  // ========== BUDGET GUARD ==========
+
+  /// Estimate the coin cost for a given prompt
+  Future<Map<String, dynamic>> estimateCost(String prompt) async {
+    try {
+      final response = await _dio.post(
+        '/budget-guard/estimate',
+        data: {'prompt': prompt},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Budget estimate error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Validate a budget against estimated cost
+  Future<Map<String, dynamic>> validateBudget(String prompt, int maxBudget) async {
+    try {
+      final response = await _dio.post(
+        '/budget-guard/validate',
+        data: {'prompt': prompt, 'maxBudget': maxBudget},
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Budget validate error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Run budget-guarded generation (synchronous)
+  Future<Map<String, dynamic>> generateWithBudget(
+    String prompt,
+    int maxBudget, {
+    String executionMode = 'safe',
+    int maxIterations = 3,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/budget-guard/generate',
+        data: {
+          'prompt': prompt,
+          'maxBudget': maxBudget,
+          'executionMode': executionMode,
+          'maxIterations': maxIterations,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 300)),
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Budget generate error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Init budget-guarded SSE streaming job
+  Future<String> initBudgetStream(
+    String prompt,
+    int maxBudget, {
+    String executionMode = 'safe',
+    int maxIterations = 3,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/budget-guard/stream/init',
+        data: {
+          'prompt': prompt,
+          'maxBudget': maxBudget,
+          'executionMode': executionMode,
+          'maxIterations': maxIterations,
+        },
+      );
+      return response.data['jobId'] as String;
+    } on DioException catch (e) {
+      _logger.e('Budget stream init error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get budget stream SSE URL
+  String getBudgetStreamUrl(String jobId) => '$_baseUrl/budget-guard/stream/$jobId';
+
   List<String> _resolveBaseUrlCandidates() {
     final candidates = <String>[];
     final envBaseUrl = dotenv.env['API_BASE_URL']?.trim();
@@ -1113,8 +1258,10 @@ class ApiService {
     }
 
     if (defaultTargetPlatform == TargetPlatform.android) {
-      // Android emulator maps host loopback to 10.0.2.2
       addCandidate(androidOverride);
+      // Real device on same Wi-Fi network — use Mac's local IP
+      addCandidate('http://192.168.1.187:3001/api');
+      // Android emulator maps host loopback to 10.0.2.2
       addCandidate('http://10.0.2.2:3001/api');
       // Genymotion emulator mapping
       addCandidate('http://10.0.3.2:3001/api');

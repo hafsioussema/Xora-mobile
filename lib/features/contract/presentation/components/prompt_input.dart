@@ -3,7 +3,9 @@ import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:promptchain_mobile/models/analysis_response_model.dart';
+import 'package:promptchain_mobile/models/budget_guard_model.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
+import 'package:promptchain_mobile/widgets/budget_guard_panel.dart';
 
 // Quick-start suggestions (matches web PromptInput.tsx)
 const _suggestions = [
@@ -14,13 +16,15 @@ const _suggestions = [
 ];
 
 class PromptInput extends StatefulWidget {
-  final Function(String prompt, {String? modifiedSummary}) onSubmit;
+  final Function(String prompt, {String? modifiedSummary, int? budget, String? executionMode}) onSubmit;
   final Function(String)? onAnalyze;
   final Function(String, String)? onReanalyze;
   final AnalysisResponse? analysisResult;
   final bool isAnalyzing;
   final bool isGenerating;
   final bool isExpertMode;
+  final void Function(CostEstimation)? onCostEstimated;
+  final ({int coinsUsed, int totalBudget, String mode})? generationCost;
   
   const PromptInput({
     super.key,
@@ -31,6 +35,8 @@ class PromptInput extends StatefulWidget {
     this.isAnalyzing = false,
     this.isGenerating = false,
     this.isExpertMode = true,
+    this.onCostEstimated,
+    this.generationCost,
   });
 
   @override
@@ -43,6 +49,10 @@ class _PromptInputState extends State<PromptInput> {
   // AI Summary Editor states
   bool _editingSummary = false;
   late TextEditingController _summaryController;
+
+  // Budget Guard states
+  CostEstimation? _costEstimation;
+  bool _isEstimating = false;
 
   @override
   void initState() {
@@ -74,6 +84,38 @@ class _PromptInputState extends State<PromptInput> {
     if (_controller.text.trim().isEmpty) return;
     if (widget.onAnalyze != null) {
       widget.onAnalyze!(_controller.text);
+    }
+    // Run cost estimation in parallel (matches web PromptInput.tsx handleValidate)
+    _estimateCost(_controller.text);
+  }
+
+  Future<void> _estimateCost(String prompt) async {
+    setState(() => _isEstimating = true);
+    try {
+      final result = await ApiService().estimateCost(prompt);
+      if (!mounted) return;
+      final estimation = CostEstimation.fromJson(result['estimation'] as Map<String, dynamic>? ?? result);
+      setState(() => _costEstimation = estimation);
+      widget.onCostEstimated?.call(estimation);
+    } catch (_) {
+      // Local fallback: simple heuristic (matches web estimateCostLocal)
+      final words = prompt.split(RegExp(r'\s+')).length;
+      final base = words > 50 ? 25 : words > 20 ? 15 : 8;
+      final fallback = CostEstimation(
+        estimatedMin: base,
+        estimatedMax: (base * 2.5).round(),
+        complexity: words > 50 ? ComplexityLevel.complex : words > 20 ? ComplexityLevel.medium : ComplexityLevel.simple,
+        featureScores: [],
+        totalFeatureScore: 0,
+        confidencePercent: 40,
+        suggestedBudget: (base * 1.5).round(),
+        estimatedAt: DateTime.now().toIso8601String(),
+      );
+      if (!mounted) return;
+      setState(() => _costEstimation = fallback);
+      widget.onCostEstimated?.call(fallback);
+    } finally {
+      if (mounted) setState(() => _isEstimating = false);
     }
   }
 
@@ -533,6 +575,61 @@ class _PromptInputState extends State<PromptInput> {
             ),
           ),
           const SizedBox(height: 12),
+
+          // ── Cost Estimation Loading ──
+          if (_isEstimating) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFA78BFA).withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFFA78BFA).withValues(alpha: 0.15)),
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 16, height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: const Color(0xFFA78BFA),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Estimating cost...',
+                    style: TextStyle(color: const Color(0xFFA78BFA), fontSize: 12),
+                  ).animate(onPlay: (c) => c.repeat()).shimmer(duration: 1500.ms, color: Colors.white24),
+                ],
+              ),
+            ).animate().fadeIn(),
+            const SizedBox(height: 12),
+          ],
+
+          // ── Budget Guard Panel (after analysis, before confirm) ──
+          if (_costEstimation != null && widget.analysisResult != null && widget.analysisResult!.isValid) ...[
+            BudgetGuardPanel(
+              estimation: _costEstimation!,
+              complexity: _analysisComplexity,
+              isGenerating: widget.isGenerating,
+              onConfirm: (budget, mode) {
+                widget.onSubmit(
+                  _controller.text,
+                  modifiedSummary: _summaryController.text != widget.analysisResult!.summary
+                      ? _summaryController.text
+                      : null,
+                  budget: budget,
+                  executionMode: mode,
+                );
+              },
+            ).animate().fadeIn().slideY(begin: 0.1),
+            const SizedBox(height: 12),
+          ],
+
+          // ── Generation Cost Receipt ──
+          if (widget.generationCost != null) ...[
+            _buildCostReceipt(),
+            const SizedBox(height: 12),
+          ],
         ],
         
         // ── Action buttons ──
@@ -587,7 +684,8 @@ class _PromptInputState extends State<PromptInput> {
             ),
           ).animate().fadeIn().slideY(begin: 0.2, end: 0)
         // Expert mode: Analyze first, then Confirm & Generate
-        else if (widget.analysisResult != null && widget.analysisResult!.isValid)
+        // (only show this button if NO cost estimation — budget guard panel has its own confirm)
+        else if (widget.analysisResult != null && widget.analysisResult!.isValid && _costEstimation == null)
           Container(
             width: double.infinity,
             height: 56,
@@ -658,5 +756,66 @@ class _PromptInputState extends State<PromptInput> {
           ),
       ],
     );
+  }
+
+  String? get _analysisComplexity {
+    if (widget.analysisResult == null) return null;
+    final score = widget.analysisResult!.confidenceScore;
+    if (score >= 80) return 'beginner';
+    if (score >= 50) return 'intermediate';
+    return 'advanced';
+  }
+
+  Widget _buildCostReceipt() {
+    final cost = widget.generationCost!;
+    final isOverBudget = cost.coinsUsed > cost.totalBudget;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: isOverBudget
+            ? const Color(0xFFf59e0b).withValues(alpha: 0.08)
+            : const Color(0xFF10b981).withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: isOverBudget
+              ? const Color(0xFFf59e0b).withValues(alpha: 0.2)
+              : const Color(0xFF10b981).withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isOverBudget ? LucideIcons.alertTriangle : LucideIcons.checkCircle,
+            size: 18,
+            color: isOverBudget ? const Color(0xFFf59e0b) : const Color(0xFF10b981),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Generation Cost',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: isOverBudget ? const Color(0xFFf59e0b) : const Color(0xFF10b981),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '${cost.coinsUsed} / ${cost.totalBudget} coins (${cost.mode})',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.white.withValues(alpha: 0.5),
+                    fontFamily: 'JetBrains Mono',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ).animate().fadeIn();
   }
 }

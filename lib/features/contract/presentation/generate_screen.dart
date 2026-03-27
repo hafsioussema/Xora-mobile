@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:promptchain_mobile/models/analysis_response_model.dart';
 import 'package:promptchain_mobile/models/template.model.dart';
 import 'package:promptchain_mobile/models/code_generation_response.dart';
+import 'package:promptchain_mobile/models/budget_guard_model.dart';
 import 'package:promptchain_mobile/features/contract_generation/widgets/template_preview_card.dart';
 import 'package:promptchain_mobile/features/contract_generation/widgets/dynamic_form.dart';
 
@@ -55,6 +56,10 @@ class _GenerateScreenState extends State<GenerateScreen>
   String? _selectedTemplateId;
   Map<String, int>? _matchScores;
   SecurityAuditResult? _securityAudit;
+
+  // Budget Guard state (matches web)
+  CostEstimation? _costEstimation;
+  ({int coinsUsed, int totalBudget, String mode})? _generationCost;
 
   // Animation controllers
   late AnimationController _pulseController;
@@ -119,6 +124,8 @@ class _GenerateScreenState extends State<GenerateScreen>
       _enabledFeatures = [];
       _templatesError = null;
       _matchScores = null;
+      _costEstimation = null;
+      _generationCost = null;
     });
 
     // Load templates when switching to template mode (matches web useEffect)
@@ -237,16 +244,38 @@ class _GenerateScreenState extends State<GenerateScreen>
   }
 
   // ─── Prompt Submit: routes to AI or Template mode ───
-  void _handlePromptSubmit(String prompt, {String? modifiedSummary}) async {
+  void _handlePromptSubmit(String prompt, {String? modifiedSummary, int? budget, String? executionMode}) async {
     if (_useAIGeneration) {
-      _handleAIGeneration(prompt, modifiedSummary: modifiedSummary);
+      _handleAIGeneration(prompt, modifiedSummary: modifiedSummary, budget: budget, executionMode: executionMode);
     } else {
       _handleTemplateFlow(prompt);
     }
   }
 
   // ─── AI Mode: Full end-to-end pipeline with SSE streaming ───
-  void _handleAIGeneration(String prompt, {String? modifiedSummary}) async {
+  void _handleAIGeneration(String prompt, {String? modifiedSummary, int? budget, String? executionMode}) async {
+    final hasBudget = budget != null && budget > 0;
+    final mode = executionMode ?? 'safe';
+
+    // Pre-check: PCT balance (matches web)
+    if (hasBudget) {
+      try {
+        final balance = await _apiService.getMyPctBalance();
+        if (balance < budget) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Insufficient PCT balance ($balance < $budget). Please buy coins first.'),
+              backgroundColor: Colors.red.shade800,
+            ),
+          );
+          return;
+        }
+      } catch (_) {
+        // Balance check failed, continue anyway
+      }
+    }
+
     setState(() {
       _isProcessing = true;
       _currentStep = 1;
@@ -255,6 +284,7 @@ class _GenerateScreenState extends State<GenerateScreen>
       _selectedTemplate = null;
       _generatedCode = null;
       _codeGeneration = null;
+      _generationCost = null;
     });
 
     final generationPrompt = modifiedSummary != null && modifiedSummary.isNotEmpty
@@ -262,6 +292,106 @@ class _GenerateScreenState extends State<GenerateScreen>
         : prompt;
 
     try {
+      // Budget Guard path: use generateWithBudget (matches web handlePromptSubmit)
+      if (hasBudget) {
+        setState(() => _streamingMessage = '💰 Budget Guard: generating with $budget coins ($mode)...');
+
+        final budgetResult = await _apiService.generateWithBudget(
+          generationPrompt,
+          budget,
+          executionMode: mode,
+          maxIterations: 3,
+        );
+
+        if (!mounted) return;
+
+        final bgResponse = BudgetGuardResponse.fromJson(budgetResult);
+        int coinsUsed = bgResponse.totalCoinsUsed;
+
+        if (bgResponse.success && bgResponse.generation != null) {
+          final gen = bgResponse.generation!;
+
+          // Safe mode: never exceed budget
+          if (mode == 'safe' && coinsUsed > budget) {
+            coinsUsed = budget;
+          }
+
+          // Build synthetic template + response for UI
+          final analysisData = AnalysisResponse(
+            detectedType: gen.contractName,
+            confidenceScore: bgResponse.estimation.confidencePercent.round(),
+            summary: bgResponse.message,
+            features: bgResponse.estimation.featureScores
+                .where((f) => f.detected)
+                .map((f) => f.label)
+                .toList(),
+            parameters: {},
+            isValid: true,
+          );
+
+          setState(() {
+            _analysisData = analysisData;
+            _generatedCode = gen.code;
+            _streamingMessage = null;
+            _currentStep = 3;
+            _isProcessing = false;
+            _generationCost = (coinsUsed: coinsUsed, totalBudget: budget, mode: mode);
+
+            _selectedTemplate = SmartContractTemplate(
+              id: 'budget-guard-${DateTime.now().millisecondsSinceEpoch}',
+              name: gen.contractName,
+              category: 'token',
+              version: '0.8.20',
+              description: bgResponse.message,
+              tags: [],
+              baseCode: gen.code,
+              imports: [],
+              parameters: [],
+              complexity: bgResponse.estimation.complexity.name,
+              estimatedGasUsage: '~${(gen.code.length * 0.8).round()}',
+              auditStatus: 'none',
+              matchKeywords: [],
+              relatedFeatures: [],
+            );
+          });
+
+          // Deduct PCT coins
+          try {
+            await _apiService.deductCoins(coinsUsed, reason: 'contract-generation');
+          } catch (_) {}
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '✅ Contract generated! Cost: $coinsUsed/$budget coins ($mode)',
+              ),
+              backgroundColor: Colors.green.shade800,
+            ),
+          );
+          return;
+        } else if (bgResponse.tracker.status == CostTrackerStatus.overBudget) {
+          // Over budget in safe mode
+          setState(() {
+            _isProcessing = false;
+            _streamingMessage = null;
+            _generationCost = (coinsUsed: coinsUsed, totalBudget: budget, mode: mode);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('⚠️ Budget exceeded. Used $coinsUsed coins, limit was $budget.'),
+              backgroundColor: Colors.orange.shade800,
+            ),
+          );
+          // Deduct partial coins
+          if (coinsUsed > 0) {
+            try { await _apiService.deductCoins(coinsUsed, reason: 'contract-generation-partial'); } catch (_) {}
+          }
+          return;
+        }
+        // If budget guard didn't succeed, fall through to SSE stream
+      }
+
+      // Standard SSE streaming path (no budget or budget guard fallback)
       Map<String, dynamic>? completeData;
 
       await for (final event in _apiService.generateSmartContractStream(generationPrompt)) {
@@ -305,6 +435,16 @@ class _GenerateScreenState extends State<GenerateScreen>
       if (response.success) {
         if (!mounted) return;
         final savedId = completeData['savedContractId'] as String?;
+
+        // Deduct coins for non-budget-guard generation using local estimation
+        if (!hasBudget && _costEstimation != null) {
+          final est = _costEstimation!;
+          final mid = ((est.estimatedMin + est.estimatedMax) / 2).round();
+          final coinsUsed = mid.clamp(est.estimatedMin, est.estimatedMax);
+          try { await _apiService.deductCoins(coinsUsed, reason: 'contract-generation'); } catch (_) {}
+          setState(() => _generationCost = (coinsUsed: coinsUsed, totalBudget: mid, mode: 'unlimited'));
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -656,13 +796,15 @@ Output ONLY valid JSON, NO additional text.''';
                       PromptInput(
                         onSubmit: _isExpertMode
                             ? _handlePromptSubmit
-                            : (prompt, {modifiedSummary}) => _handleAIGeneration(prompt, modifiedSummary: modifiedSummary),
+                            : (prompt, {modifiedSummary, budget, executionMode}) => _handleAIGeneration(prompt, modifiedSummary: modifiedSummary, budget: budget, executionMode: executionMode),
                         onAnalyze: _isExpertMode ? _handleAnalyze : null,
                         onReanalyze: _isExpertMode ? _handleReanalyze : null,
                         analysisResult: _isExpertMode ? _analysisData : null,
                         isAnalyzing: _isProcessing && _analysisData == null,
                         isGenerating: _isProcessing && (_isExpertMode ? _analysisData != null : true),
                         isExpertMode: _isExpertMode,
+                        onCostEstimated: (est) => setState(() => _costEstimation = est),
+                        generationCost: _generationCost,
                       ).animate().fadeIn().slideY(begin: 0.1, delay: _isExpertMode ? 300.ms : 100.ms),
                     ],
 
