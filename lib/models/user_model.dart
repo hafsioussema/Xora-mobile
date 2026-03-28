@@ -9,6 +9,7 @@ class UserModel {
   final String role;
   final String bio;
   final String? walletAddress;
+  final int pctBalance;
 
   UserModel({
     required this.id,
@@ -18,6 +19,7 @@ class UserModel {
     required this.role,
     required this.bio,
     this.walletAddress,
+    this.pctBalance = 0,
   });
 
   /// Créer une instance UserModel à partir d'une réponse JSON
@@ -30,6 +32,7 @@ class UserModel {
       role: json['role'] as String,
       bio: json['bio'] as String? ?? '',
       walletAddress: json['walletAddress'] as String?,
+      pctBalance: (json['pctBalance'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -43,6 +46,7 @@ class UserModel {
       'role': role,
       'bio': bio,
       'walletAddress': walletAddress,
+      'pctBalance': pctBalance,
     };
   }
 
@@ -58,6 +62,7 @@ class UserModel {
     String? role,
     String? bio,
     String? walletAddress,
+    int? pctBalance,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -67,6 +72,7 @@ class UserModel {
       role: role ?? this.role,
       bio: bio ?? this.bio,
       walletAddress: walletAddress ?? this.walletAddress,
+      pctBalance: pctBalance ?? this.pctBalance,
     );
   }
 
