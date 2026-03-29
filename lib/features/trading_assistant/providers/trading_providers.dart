@@ -305,6 +305,8 @@ class TradingBacktestState {
   final bool refreshingMarketData;
   final List<TradingBacktestResult> history;
   final TradingBacktestResult? latestResult;
+  final TradingBacktestReliability? reliability;
+  final TradingBacktestCostStress? costStress;
   final String? error;
 
   const TradingBacktestState({
@@ -313,6 +315,8 @@ class TradingBacktestState {
     required this.refreshingMarketData,
     required this.history,
     required this.latestResult,
+    required this.reliability,
+    required this.costStress,
     required this.error,
   });
 
@@ -323,6 +327,8 @@ class TradingBacktestState {
       refreshingMarketData: false,
       history: [],
       latestResult: null,
+      reliability: null,
+      costStress: null,
       error: null,
     );
   }
@@ -333,6 +339,8 @@ class TradingBacktestState {
     bool? refreshingMarketData,
     List<TradingBacktestResult>? history,
     Object? latestResult = _unset,
+    Object? reliability = _unset,
+    Object? costStress = _unset,
     Object? error = _unset,
   }) {
     return TradingBacktestState(
@@ -343,6 +351,12 @@ class TradingBacktestState {
       latestResult: identical(latestResult, _unset)
           ? this.latestResult
           : latestResult as TradingBacktestResult?,
+      reliability: identical(reliability, _unset)
+          ? this.reliability
+          : reliability as TradingBacktestReliability?,
+      costStress: identical(costStress, _unset)
+          ? this.costStress
+          : costStress as TradingBacktestCostStress?,
       error: identical(error, _unset) ? this.error : error as String?,
     );
   }
@@ -387,23 +401,60 @@ class TradingBacktestNotifier extends StateNotifier<TradingBacktestState> {
     required double initialCapital,
     required double stopLossPct,
     required double takeProfitPct,
+    double feeBps = 10.0,
+    double slippageBps = 0.0,
+    String intrabarSequence = 'auto',
   }) async {
-    state = state.copyWith(running: true, error: null);
+    state = state.copyWith(
+      running: true,
+      error: null,
+      reliability: null,
+      costStress: null,
+    );
     try {
+      final parameters = {
+        'initial_capital': initialCapital,
+        'stop_loss_pct': stopLossPct,
+        'take_profit_pct': takeProfitPct,
+        'fee_bps': feeBps,
+        'slippage_bps': slippageBps,
+        'intrabar_sequence': intrabarSequence,
+      };
+
       final result = await _repository.runBacktest(
         strategyName: strategyName,
         symbol: symbol,
         timeframe: timeframe,
         walkForward: walkForward,
-        parameters: {
-          'initial_capital': initialCapital,
-          'stop_loss_pct': stopLossPct,
-          'take_profit_pct': takeProfitPct,
-        },
+        parameters: parameters,
       );
+
+      TradingBacktestReliability? reliability;
+      TradingBacktestCostStress? costStress;
+      try {
+        final extraData = await Future.wait([
+          _repository.getBacktestReliability(
+            symbol: symbol,
+            timeframe: timeframe,
+            parameters: parameters,
+          ),
+          _repository.runBacktestCostStress(
+            symbol: symbol,
+            timeframe: timeframe,
+            parameters: parameters,
+          ),
+        ]);
+        reliability = extraData[0] as TradingBacktestReliability;
+        costStress = extraData[1] as TradingBacktestCostStress;
+      } catch (_) {
+        // Backtest result remains usable even when advanced analytics are unavailable.
+      }
+
       state = state.copyWith(
         running: false,
         latestResult: result,
+        reliability: reliability,
+        costStress: costStress,
       );
       await loadHistory(timeframe: timeframe, showLoading: false);
     } catch (e) {
@@ -452,6 +503,8 @@ class TradingBacktestNotifier extends StateNotifier<TradingBacktestState> {
       state = state.copyWith(
         history: [],
         latestResult: null,
+        reliability: null,
+        costStress: null,
       );
     } catch (e) {
       state = state.copyWith(error: e.toString());

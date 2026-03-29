@@ -362,6 +362,34 @@ class TradingRepository {
     return TradingBacktestResult.fromJson(response);
   }
 
+  Future<TradingBacktestReliability> getBacktestReliability({
+    required String symbol,
+    required String timeframe,
+    required Map<String, dynamic> parameters,
+  }) async {
+    final response = await _tradingApiService.getBacktestReliability(
+      symbol: symbol,
+      timeframe: timeframe,
+      parameters: parameters,
+    );
+    return TradingBacktestReliability.fromJson(response);
+  }
+
+  Future<TradingBacktestCostStress> runBacktestCostStress({
+    required String symbol,
+    required String timeframe,
+    required Map<String, dynamic> parameters,
+    List<double> feeMultipliers = const [1.0, 2.0, 3.0],
+  }) async {
+    final response = await _tradingApiService.runBacktestCostStress(
+      symbol: symbol,
+      timeframe: timeframe,
+      parameters: parameters,
+      feeMultipliers: feeMultipliers,
+    );
+    return TradingBacktestCostStress.fromJson(response);
+  }
+
   Future<List<TradingBacktestResult>> getBacktestResults(
       {int limit = 20}) async {
     final response = await _tradingApiService.getBacktestResults(limit: limit);
