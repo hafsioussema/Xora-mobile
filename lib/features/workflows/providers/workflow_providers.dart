@@ -8,13 +8,13 @@ final workflowRepositoryProvider = Provider<WorkflowRepository>((ref) {
 });
 
 /// Provider pour la liste des workflows
-final workflowListProvider =
-    StateNotifierProvider<WorkflowListNotifier, AsyncValue<List<WorkflowModel>>>(
-        (ref) {
+final workflowListProvider = StateNotifierProvider<WorkflowListNotifier,
+    AsyncValue<List<WorkflowModel>>>((ref) {
   return WorkflowListNotifier(ref.watch(workflowRepositoryProvider));
 });
 
-class WorkflowListNotifier extends StateNotifier<AsyncValue<List<WorkflowModel>>> {
+class WorkflowListNotifier
+    extends StateNotifier<AsyncValue<List<WorkflowModel>>> {
   final WorkflowRepository _repository;
 
   WorkflowListNotifier(this._repository) : super(const AsyncValue.loading()) {
@@ -85,7 +85,8 @@ class WorkflowListNotifier extends StateNotifier<AsyncValue<List<WorkflowModel>>
 }
 
 /// Provider pour les stats agrégées (Stats Overview)
-final summaryStatsProvider = FutureProvider.autoDispose<Map<String, dynamic>>((ref) {
+final summaryStatsProvider =
+    FutureProvider.autoDispose<Map<String, dynamic>>((ref) {
   final repository = ref.watch(workflowRepositoryProvider);
   return repository.getSummaryStats();
 });
@@ -103,3 +104,50 @@ final workflowExecutionsProvider = FutureProvider.family
   final repository = ref.watch(workflowRepositoryProvider);
   return repository.getExecutions(workflowId, limit: 10);
 });
+
+/// Provider: version history for one workflow
+final workflowVersionsProvider = FutureProvider.family
+    .autoDispose<List<WorkflowVersionModel>, String>((ref, workflowId) {
+  final repository = ref.watch(workflowRepositoryProvider);
+  return repository.getWorkflowVersionHistory(workflowId);
+});
+
+/// Provider: all n8n credentials linked to the user
+final credentialsProvider = StateNotifierProvider.autoDispose<
+    CredentialsNotifier, AsyncValue<List<N8nCredentialModel>>>((ref) {
+  final repository = ref.watch(workflowRepositoryProvider);
+  return CredentialsNotifier(repository);
+});
+
+class CredentialsNotifier
+    extends StateNotifier<AsyncValue<List<N8nCredentialModel>>> {
+  final WorkflowRepository _repository;
+
+  CredentialsNotifier(this._repository) : super(const AsyncValue.loading()) {
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      state = const AsyncValue.loading();
+      final credentials = await _repository.getN8nCredentials();
+      state = AsyncValue.data(credentials);
+    } catch (e, st) {
+      state = AsyncValue.error(e, st);
+    }
+  }
+
+  Future<void> remove(String credentialId) async {
+    final current = state.value ?? const <N8nCredentialModel>[];
+    state = AsyncValue.data(
+      current.where((credential) => credential.id != credentialId).toList(),
+    );
+
+    try {
+      await _repository.deleteN8nCredential(credentialId);
+    } catch (e) {
+      await load();
+      rethrow;
+    }
+  }
+}

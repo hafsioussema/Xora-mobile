@@ -8,6 +8,8 @@ import '../providers/workflow_providers.dart';
 import '../widgets/workflow_card.dart';
 import 'workflow_details_screen.dart';
 import 'create_workflow_screen.dart';
+import 'ai_workflow_creation_screen.dart';
+import 'screenshot_sketch_workflow_screen.dart';
 
 /// Workflows list screen matching the Stitch "Enhanced Mobile Workflows Dashboard".
 /// Features: header with + button, 2×2 stats overview, and simplified workflow cards.
@@ -25,7 +27,8 @@ class WorkflowsScreen extends ConsumerWidget {
           const Positioned.fill(child: AnimatedBackground()),
           SafeArea(
             child: RefreshIndicator(
-              onRefresh: () => ref.read(workflowListProvider.notifier).refresh(),
+              onRefresh: () =>
+                  ref.read(workflowListProvider.notifier).refresh(),
               color: AppTheme.neonCyan,
               backgroundColor: AppTheme.bgSecondary,
               child: CustomScrollView(
@@ -62,23 +65,20 @@ class WorkflowsScreen extends ConsumerWidget {
                           ),
                           // + Button (matching Stitch design)
                           GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) => const CreateWorkflowScreen(),
-                                ),
-                              );
-                            },
+                            onTap: () => _openCreationModes(context),
                             child: Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
                                 gradient: const LinearGradient(
-                                  colors: [AppTheme.neonCyan, AppTheme.neonPurple],
+                                  colors: [
+                                    AppTheme.neonCyan,
+                                    AppTheme.neonPurple
+                                  ],
                                 ),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Icon(Icons.add, color: Colors.white, size: 20),
+                              child: const Icon(Icons.add,
+                                  color: Colors.white, size: 20),
                             ),
                           ),
                         ],
@@ -122,13 +122,15 @@ class WorkflowsScreen extends ConsumerWidget {
                                 const SizedBox(height: 16),
                                 Text(
                                   'No workflows yet',
-                                  style: TextStyle(color: AppTheme.textSecondary),
+                                  style:
+                                      TextStyle(color: AppTheme.textSecondary),
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  'Create one from the web dashboard',
+                                  'Tap + to create from mobile',
                                   style: TextStyle(
-                                      color: AppTheme.textTertiary, fontSize: 12),
+                                      color: AppTheme.textTertiary,
+                                      fontSize: 12),
                                 ),
                               ],
                             ),
@@ -155,7 +157,8 @@ class WorkflowsScreen extends ConsumerWidget {
                                       context,
                                       MaterialPageRoute(
                                         builder: (context) =>
-                                            WorkflowDetailsScreen(workflow: workflow),
+                                            WorkflowDetailsScreen(
+                                                workflow: workflow),
                                       ),
                                     );
                                   },
@@ -169,7 +172,8 @@ class WorkflowsScreen extends ConsumerWidget {
                     },
                     loading: () => const SliverFillRemaining(
                       child: Center(
-                        child: CircularProgressIndicator(color: AppTheme.neonCyan),
+                        child:
+                            CircularProgressIndicator(color: AppTheme.neonCyan),
                       ),
                     ),
                     error: (error, stack) => SliverFillRemaining(
@@ -185,8 +189,9 @@ class WorkflowsScreen extends ConsumerWidget {
                               style: TextStyle(color: AppTheme.textSecondary),
                             ),
                             TextButton(
-                              onPressed: () =>
-                                  ref.read(workflowListProvider.notifier).refresh(),
+                              onPressed: () => ref
+                                  .read(workflowListProvider.notifier)
+                                  .refresh(),
                               child: const Text('Retry',
                                   style: TextStyle(color: AppTheme.neonCyan)),
                             ),
@@ -315,6 +320,156 @@ class WorkflowsScreen extends ConsumerWidget {
       return buffer.toString().split('').reversed.join('');
     }
     return n.toString();
+  }
+}
+
+void _openCreationModes(BuildContext context) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppTheme.bgSecondary,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (sheetContext) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Create Workflow',
+              style: GoogleFonts.inter(
+                color: AppTheme.textPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Choose how you want to start.',
+              style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+            ),
+            const SizedBox(height: 14),
+            _CreationOptionTile(
+              icon: Icons.dashboard_customize_outlined,
+              color: AppTheme.neonCyan,
+              title: 'Templates',
+              subtitle: 'Start from a predefined automation template.',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CreateWorkflowScreen(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            _CreationOptionTile(
+              icon: Icons.auto_awesome,
+              color: AppTheme.neonPurple,
+              title: 'AI Text Generation',
+              subtitle: 'Describe your flow and get an AI-generated preview.',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const AiWorkflowCreationScreen(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+            _CreationOptionTile(
+              icon: Icons.draw,
+              color: AppTheme.neonGreen,
+              title: 'Screenshot / Sketch',
+              subtitle: 'Upload or draw then convert to a workflow preview.',
+              onTap: () {
+                Navigator.pop(sheetContext);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const ScreenshotSketchWorkflowScreen(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+class _CreationOptionTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _CreationOptionTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: GlassCard(
+        padding: const EdgeInsets.all(12),
+        borderColor: color.withOpacity(0.28),
+        backgroundColor: color.withOpacity(0.08),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color.withOpacity(0.15),
+                border: Border.all(color: color.withOpacity(0.45)),
+              ),
+              child: Icon(icon, color: color, size: 18),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.arrow_forward_ios, color: color, size: 14),
+          ],
+        ),
+      ),
+    );
   }
 }
 

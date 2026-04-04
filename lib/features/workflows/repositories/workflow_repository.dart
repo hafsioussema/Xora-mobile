@@ -26,8 +26,20 @@ class WorkflowRepository {
     }
   }
 
+  /// Récupérer un workflow par ID
+  Future<WorkflowModel> getWorkflowById(String workflowId) async {
+    try {
+      final response = await _apiService.get('/workflows/$workflowId');
+      return WorkflowModel.fromJson(response.data as Map<String, dynamic>);
+    } catch (e) {
+      _logger.e('Error fetching workflow by id: $e');
+      rethrow;
+    }
+  }
+
   /// Récupérer les statistiques d'un workflow
-  Future<WorkflowStatsModel> getWorkflowStats(String id, {String range = '24h'}) async {
+  Future<WorkflowStatsModel> getWorkflowStats(String id,
+      {String range = '24h'}) async {
     try {
       final response = await _apiService.get(
         '/workflows/$id/stats',
@@ -41,7 +53,8 @@ class WorkflowRepository {
   }
 
   /// Récupérer l'historique d'exécution d'un workflow
-  Future<List<ExecutionHistoryModel>> getExecutions(String id, {int limit = 20}) async {
+  Future<List<ExecutionHistoryModel>> getExecutions(String id,
+      {int limit = 20}) async {
     try {
       final response = await _apiService.get(
         '/workflows/$id/executions',
@@ -95,7 +108,8 @@ class WorkflowRepository {
   }
 
   /// Récupérer les templates disponibles
-  Future<List<TemplateModel>> getTemplates({String platform = 'telegram'}) async {
+  Future<List<TemplateModel>> getTemplates(
+      {String platform = 'telegram'}) async {
     try {
       final response = await _apiService.get('/workflows/templates');
       final data = response.data;
@@ -111,13 +125,246 @@ class WorkflowRepository {
     }
   }
 
+  /// Récupérer les templates pour un mode manuel
+  List<TemplateModel> getManualTemplates() {
+    return [
+      TemplateModel(
+        id: 'manual',
+        name: 'Manual Workflow',
+        description: 'Create an empty workflow and configure it later.',
+        icon: '🧱',
+      ),
+    ];
+  }
+
   /// Créer un nouveau workflow
   Future<WorkflowModel> createWorkflow(Map<String, dynamic> data) async {
     try {
       final response = await _apiService.post('/workflows', data: data);
-      return WorkflowModel.fromJson(response.data);
+      final payload = response.data;
+      if (payload is Map<String, dynamic>) {
+        if (payload['workflow'] is Map<String, dynamic>) {
+          return WorkflowModel.fromJson(
+              payload['workflow'] as Map<String, dynamic>);
+        }
+        return WorkflowModel.fromJson(payload);
+      }
+      throw Exception('Invalid workflow payload returned by server');
     } catch (e) {
       _logger.e('Error creating workflow: $e');
+      rethrow;
+    }
+  }
+
+  // ========== GOOGLE OAUTH ==========
+
+  Future<String> getGoogleAuthorizeUrl() async {
+    try {
+      final response = await _apiService.get('/google-auth/authorize');
+      final data = response.data as Map<String, dynamic>;
+      return (data['authUrl'] ?? '').toString();
+    } catch (e) {
+      _logger.e('Error getting Google authorize URL: $e');
+      rethrow;
+    }
+  }
+
+  Future<bool> getGoogleConnectionStatus() async {
+    try {
+      final response = await _apiService.get('/google-auth/status');
+      final data = response.data as Map<String, dynamic>;
+      return data['connected'] == true;
+    } catch (e) {
+      _logger.e('Error checking Google connection status: $e');
+      return false;
+    }
+  }
+
+  Future<void> disconnectGoogle() async {
+    try {
+      await _apiService.post('/google-auth/disconnect', data: {});
+    } catch (e) {
+      _logger.e('Error disconnecting Google account: $e');
+      rethrow;
+    }
+  }
+
+  // ========== AI CREATION ==========
+
+  Future<Map<String, dynamic>> estimatePricing({
+    required String feature,
+    required String signal,
+  }) async {
+    try {
+      final response = await _apiService.post(
+        '/ai/pricing/estimate',
+        data: {
+          'feature': feature,
+          'signal': signal,
+        },
+      );
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error estimating workflow pricing: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> aiGenerateWorkflow({
+    required String prompt,
+    String? platform,
+    List<String>? integrations,
+    String? category,
+    int? topK,
+  }) async {
+    try {
+      final response = await _apiService.post(
+        '/ai/generate',
+        data: {
+          'prompt': prompt,
+          if (platform != null) 'platform': platform,
+          if (integrations != null && integrations.isNotEmpty)
+            'integrations': integrations,
+          if (category != null && category.isNotEmpty) 'category': category,
+          if (topK != null) 'topK': topK,
+        },
+      );
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error generating AI workflow: $e');
+      rethrow;
+    }
+  }
+
+  // ========== SCREENSHOT / SKETCH ==========
+
+  Future<Map<String, dynamic>> analyzeScreenshot(
+    File file, {
+    String? notes,
+  }) async {
+    try {
+      final fileName = file.path.split('/').last;
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(file.path, filename: fileName),
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      });
+      final response =
+          await _apiService.post('/ai/screenshot/analyze', data: formData);
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error analyzing screenshot: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> analyzeSketch(
+    File sketchFile, {
+    String? notes,
+  }) async {
+    try {
+      final fileName = sketchFile.path.split('/').last;
+      final formData = FormData.fromMap({
+        'file':
+            await MultipartFile.fromFile(sketchFile.path, filename: fileName),
+        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+      });
+      final response =
+          await _apiService.post('/ai/sketch/analyze', data: formData);
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error analyzing sketch: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> applyScreenshotWorkflow({
+    required String name,
+    required Map<String, dynamic> analysis,
+    Map<String, dynamic>? workflow,
+    List<Map<String, dynamic>>? corrections,
+  }) async {
+    try {
+      final response = await _apiService.post(
+        '/ai/screenshot/apply',
+        data: {
+          'name': name,
+          'analysis': analysis,
+          if (workflow != null) 'workflow': workflow,
+          if (corrections != null) 'corrections': corrections,
+        },
+      );
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error applying screenshot/sketch workflow: $e');
+      rethrow;
+    }
+  }
+
+  // ========== VERSIONING ==========
+
+  Future<List<WorkflowVersionModel>> getWorkflowVersionHistory(
+      String workflowId) async {
+    try {
+      final response = await _apiService.get('/workflows/$workflowId/versions');
+      final root = response.data as Map<String, dynamic>;
+      final data = root['data'];
+      if (data is! Map<String, dynamic>) return [];
+      final versions = data['versions'];
+      if (versions is! List) return [];
+      return versions
+          .whereType<Map>()
+          .map((e) =>
+              WorkflowVersionModel.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (e) {
+      _logger.e('Error fetching workflow version history: $e');
+      rethrow;
+    }
+  }
+
+  Future<WorkflowModel> restoreWorkflowVersion({
+    required String workflowId,
+    required String versionId,
+  }) async {
+    try {
+      final response = await _apiService.post(
+        '/workflows/$workflowId/versions/$versionId/restore',
+        data: {},
+      );
+      final root = response.data as Map<String, dynamic>;
+      final workflowPayload = root['workflow'];
+      if (workflowPayload is! Map<String, dynamic>) {
+        throw Exception('Invalid workflow payload after restore');
+      }
+      return WorkflowModel.fromJson(workflowPayload);
+    } catch (e) {
+      _logger.e('Error restoring workflow version: $e');
+      rethrow;
+    }
+  }
+
+  // ========== CREDENTIALS ==========
+
+  Future<List<N8nCredentialModel>> getN8nCredentials() async {
+    try {
+      final response = await _apiService.get('/workflows/n8n/credentials');
+      final data = response.data;
+      if (data is! List) return [];
+      return data
+          .whereType<Map>()
+          .map((e) => N8nCredentialModel.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (e) {
+      _logger.e('Error fetching n8n credentials: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> deleteN8nCredential(String credentialId) async {
+    try {
+      await _apiService.delete('/workflows/n8n/credentials/$credentialId');
+    } catch (e) {
+      _logger.e('Error deleting n8n credential: $e');
       rethrow;
     }
   }
@@ -127,7 +374,8 @@ class WorkflowRepository {
   /// Obtenir la base de connaissances d'un workflow
   Future<KnowledgeBaseModel?> getKnowledgeBase(String workflowId) async {
     try {
-      final response = await _apiService.get('/rag/knowledge-bases/workflow/$workflowId');
+      final response =
+          await _apiService.get('/rag/knowledge-bases/workflow/$workflowId');
       if (response.data['knowledgeBase'] == null) return null;
       return KnowledgeBaseModel.fromJson(response.data['knowledgeBase']);
     } catch (e) {
@@ -163,7 +411,8 @@ class WorkflowRepository {
         'file': await MultipartFile.fromFile(file.path, filename: fileName),
       });
 
-      await _apiService.post('/rag/knowledge-bases/$kbId/files', data: formData);
+      await _apiService.post('/rag/knowledge-bases/$kbId/files',
+          data: formData);
     } catch (e) {
       _logger.e('Error uploading file to KB: $e');
       rethrow;
