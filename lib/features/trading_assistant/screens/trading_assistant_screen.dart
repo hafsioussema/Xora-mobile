@@ -64,6 +64,10 @@ class _TradingAssistantScreenState
       TextEditingController(text: '2.0');
   final TextEditingController _takeProfitController =
       TextEditingController(text: '5.0');
+  final TextEditingController _feeBpsController =
+      TextEditingController(text: '10');
+  final TextEditingController _slippageBpsController =
+      TextEditingController(text: '0');
   final TextEditingController _sandboxQtyController =
       TextEditingController(text: '100');
   final ScrollController _chatScrollController = ScrollController();
@@ -78,6 +82,8 @@ class _TradingAssistantScreenState
   bool _showMarketControls = false;
   bool _showChatQuickPrompts = false;
   bool _showBacktestAdvanced = false;
+  bool _showNetMetrics = true;
+  String _intrabarSequence = 'auto';
   bool _showStrategySignals = false;
   String _sandboxSide = 'buy';
   bool _placingSandboxOrder = false;
@@ -114,6 +120,8 @@ class _TradingAssistantScreenState
     _initialCapitalController.dispose();
     _stopLossController.dispose();
     _takeProfitController.dispose();
+    _feeBpsController.dispose();
+    _slippageBpsController.dispose();
     _sandboxQtyController.dispose();
     _chatScrollController.dispose();
     super.dispose();
@@ -162,6 +170,8 @@ class _TradingAssistantScreenState
         double.tryParse(_initialCapitalController.text) ?? 10000;
     final stopLoss = double.tryParse(_stopLossController.text) ?? 2.0;
     final takeProfit = double.tryParse(_takeProfitController.text) ?? 5.0;
+    final feeBps = double.tryParse(_feeBpsController.text) ?? 10.0;
+    final slippageBps = double.tryParse(_slippageBpsController.text) ?? 0.0;
 
     await ref.read(tradingBacktestProvider.notifier).runBacktest(
           strategyName: _strategy,
@@ -171,6 +181,9 @@ class _TradingAssistantScreenState
           initialCapital: initialCapital,
           stopLossPct: stopLoss,
           takeProfitPct: takeProfit,
+          feeBps: feeBps,
+          slippageBps: slippageBps,
+          intrabarSequence: _intrabarSequence,
         );
   }
 
@@ -1795,7 +1808,27 @@ class _TradingAssistantScreenState
   Widget _buildBacktestTab(TradingBacktestState state) {
     final result = state.latestResult;
     final metrics = result?.results;
-    final returnPct = metrics?.totalReturnPct ?? 0;
+    final netReturnPct = metrics?.totalReturnPct ?? 0;
+    TradingBacktestCostStressRun? stressRun1x;
+    TradingBacktestCostStressRun? stressRun3x;
+    final stressRuns =
+        state.costStress?.runs ?? const <TradingBacktestCostStressRun>[];
+    for (final run in stressRuns) {
+      if ((run.feeMultiplier - 1.0).abs() < 0.01) {
+        stressRun1x = run;
+      }
+      if ((run.feeMultiplier - 3.0).abs() < 0.01) {
+        stressRun3x = run;
+      }
+    }
+    final grossReturnEstimate =
+        (metrics == null || stressRun1x == null || stressRun3x == null)
+            ? netReturnPct
+            : netReturnPct +
+                (stressRun1x.totalReturnPct - stressRun3x.totalReturnPct).abs();
+    final effectiveReturnPct =
+        _showNetMetrics ? netReturnPct : grossReturnEstimate;
+    final returnPct = effectiveReturnPct;
     final pnlColor = returnPct >= 0 ? AppTheme.neonGreen : AppTheme.neonMagenta;
 
     return RefreshIndicator(
@@ -1892,6 +1925,35 @@ class _TradingAssistantScreenState
                                 isNumber: true),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _inputField(
+                              _feeBpsController,
+                              'Fees (bps)',
+                              isNumber: true,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _inputField(
+                              _slippageBpsController,
+                              'Slippage (bps)',
+                              isNumber: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _buildDropdown(
+                        value: _intrabarSequence,
+                        values: const ['auto', 'conservative', 'optimistic'],
+                        onChanged: (value) {
+                          if (value == null) return;
+                          setState(() => _intrabarSequence = value);
+                        },
                       ),
                       const SizedBox(height: 6),
                       SwitchListTile(
@@ -1997,7 +2059,50 @@ class _TradingAssistantScreenState
                           fontWeight: FontWeight.bold,
                         ),
                       ),
+                      const Spacer(),
+                      if (state.reliability != null)
+                        _buildReliabilityBadge(state.reliability!),
                     ],
+                  ),
+                  if (state.reliability != null &&
+                      state.reliability!.interpretation.trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      state.reliability!.interpretation,
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 11,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() => _showNetMetrics = !_showNetMetrics);
+                      },
+                      icon: Icon(
+                        _showNetMetrics
+                            ? Icons.account_balance_wallet_outlined
+                            : Icons.stacked_line_chart,
+                        size: 14,
+                      ),
+                      label: Text(_showNetMetrics
+                          ? 'Mode: Net de frais'
+                          : 'Mode: Brut'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.neonCyan,
+                        side: BorderSide(
+                          color: AppTheme.neonCyan.withOpacity(0.45),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Wrap(
@@ -2087,6 +2192,39 @@ class _TradingAssistantScreenState
                                   .map((e) =>
                                       FlSpot(e.key.toDouble(), e.value.equity))
                                   .toList(),
+                            ),
+                            LineChartBarData(
+                              isCurved: false,
+                              barWidth: 1.4,
+                              color: AppTheme.neonMagenta.withOpacity(0.9),
+                              dotData: const FlDotData(show: false),
+                              belowBarData: BarAreaData(
+                                show: true,
+                                gradient: LinearGradient(
+                                  colors: [
+                                    AppTheme.neonMagenta.withOpacity(0.22),
+                                    Colors.transparent,
+                                  ],
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                ),
+                              ),
+                              spots: () {
+                                final points = <FlSpot>[];
+                                var rollingPeak = -double.infinity;
+                                for (var i = 0;
+                                    i < result.equityCurve.length;
+                                    i++) {
+                                  final value = result.equityCurve[i].equity;
+                                  if (value > rollingPeak) {
+                                    rollingPeak = value;
+                                    points.add(FlSpot.nullSpot);
+                                  } else {
+                                    points.add(FlSpot(i.toDouble(), value));
+                                  }
+                                }
+                                return points;
+                              }(),
                             ),
                           ],
                         ),
@@ -2839,6 +2977,35 @@ class _TradingAssistantScreenState
               style: TextStyle(
                   color: color, fontSize: 11, fontWeight: FontWeight.w700)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildReliabilityBadge(TradingBacktestReliability reliability) {
+    final grade = reliability.grade.trim().toUpperCase();
+    final color = switch (grade) {
+      'A' => AppTheme.neonGreen,
+      'B' => AppTheme.neonCyan,
+      'C' => AppTheme.neonOrange,
+      'D' => const Color(0xFFFF8C42),
+      'F' => AppTheme.neonMagenta,
+      _ => AppTheme.textSecondary,
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withOpacity(0.55)),
+      ),
+      child: Text(
+        '$grade (${reliability.score.toStringAsFixed(0)})',
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }

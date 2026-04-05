@@ -669,6 +669,48 @@ class TradingApiService {
     }
   }
 
+  Future<Map<String, dynamic>> getBacktestReliability({
+    required String symbol,
+    required String timeframe,
+    required Map<String, dynamic> parameters,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/api/v1/backtest/reliability',
+        data: {
+          'symbol': symbol,
+          'timeframe': timeframe,
+          'parameters': parameters,
+        },
+      );
+      return Map<String, dynamic>.from(response.data as Map);
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
+  Future<Map<String, dynamic>> runBacktestCostStress({
+    required String symbol,
+    required String timeframe,
+    required Map<String, dynamic> parameters,
+    List<double> feeMultipliers = const [1.0, 2.0, 3.0],
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/api/v1/backtest/cost-stress',
+        data: {
+          'symbol': symbol,
+          'timeframe': timeframe,
+          'fee_multipliers': feeMultipliers,
+          'parameters': parameters,
+        },
+      );
+      return Map<String, dynamic>.from(response.data as Map);
+    } on DioException catch (e) {
+      throw _handleError(e);
+    }
+  }
+
   Future<Map<String, dynamic>> deleteBacktest(String backtestId) async {
     try {
       final response =
