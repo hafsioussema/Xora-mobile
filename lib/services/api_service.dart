@@ -1,15 +1,18 @@
 ﻿/// Service API pour communiquer avec le backend
-/// Centralise toutes les requÃªtes HTTP
+/// Centralise toutes les requêtes HTTP
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
+
+import '../models/auth_request_model.dart';
+import '../models/auth_response_model.dart';
+import '../models/nft_model.dart';
+import '../models/web3_models.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:logger/logger.dart';
-import '../models/auth_request_model.dart';
-import '../models/auth_response_model.dart';
-import '../models/web3_models.dart';
 import 'local_storage_service.dart';
 
 class ApiService {
@@ -268,6 +271,124 @@ class ApiService {
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
       _logger.e('Generate NFT error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get job status for NFT generation polling
+  Future<NFTJobStatus> getNFTJobStatus(String jobId) async {
+    try {
+      final response = await _dio.get('/nft/jobs/$jobId');
+      return NFTJobStatus.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      _logger.e('Get job status error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get a single NFT by ID
+  Future<GeneratedNFT> getNFTById(String id) async {
+    try {
+      final response = await _dio.get('/nft/$id');
+      return GeneratedNFT.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      _logger.e('Get NFT by ID error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Mint an NFT on Hedera (server-side, costs 25 PCT)
+  Future<MintResult> mintNFTHedera(String id, {String? accountId}) async {
+    try {
+      final response = await _dio.post(
+        '/nft/$id/mint',
+        data: accountId != null ? {'accountId': accountId} : {},
+      );
+      return MintResult.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      _logger.e('Mint NFT Hedera error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Mint an NFT on EVM (server-side, costs 25 PCT)
+  Future<MintResult> mintNFTEvm(String id) async {
+    try {
+      final response = await _dio.post('/nft/$id/evm-mint');
+      return MintResult.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      _logger.e('Mint NFT EVM error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Mint an NFT on Solana (server-side, costs 25 PCT)
+  Future<MintResult> mintNFTSolana(String id) async {
+    try {
+      final response = await _dio.post('/nft/$id/solana-server-mint');
+      return MintResult.fromJson(response.data as Map<String, dynamic>);
+    } on DioException catch (e) {
+      _logger.e('Mint NFT Solana error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Update NFT metadata (name, description, attributes)
+  Future<Map<String, dynamic>> updateNFTMetadata(
+    String id, {
+    String? name,
+    String? description,
+    List<NFTAttribute>? attributes,
+  }) async {
+    try {
+      final response = await _dio.patch(
+        '/nft/$id/metadata',
+        data: {
+          if (name != null) 'name': name,
+          if (description != null) 'description': description,
+          if (attributes != null)
+            'attributes': attributes.map((a) => a.toJson()).toList(),
+        },
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Update NFT metadata error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Poll multiple job IDs until complete
+  Stream<GeneratedNFT> pollNFTJobs(List<String> jobIds) async* {
+    var pending = [...jobIds];
+    
+    while (pending.isNotEmpty) {
+      await Future.delayed(const Duration(seconds: 2));
+      
+      for (var i = pending.length - 1; i >= 0; i--) {
+        try {
+          final status = await getNFTJobStatus(pending[i]);
+          
+          if (status.isCompleted && status.result != null) {
+            yield status.result!;
+            pending.removeAt(i);
+          } else if (status.isFailed) {
+            _logger.e('NFT generation failed for job ${pending[i]}: ${status.failedReason}');
+            pending.removeAt(i);
+          }
+        } catch (e) {
+          _logger.e('Polling error for job ${pending[i]}: $e');
+        }
+      }
+    }
+  }
+
+  /// Get current user's PCT balance
+  Future<int> getMyPctBalance() async {
+    try {
+      final response = await _dio.get('/users/me/pct-balance');
+      return response.data as int;
+    } on DioException catch (e) {
+      _logger.e('Get PCT balance error: ${e.message}');
       throw _handleError(e);
     }
   }
@@ -1077,19 +1198,6 @@ class ApiService {
       return Exception('DÃ©lai d\'expiration de la rÃ©ception');
     } else {
       return Exception(error.message ?? 'Erreur rÃ©seau inconnue');
-    }
-  }
-
-  // ========== PCT BALANCE (JWT-protected) ==========
-
-  /// Get current user's PCT balance
-  Future<int> getMyPctBalance() async {
-    try {
-      final response = await _dio.get('/users/my-balance');
-      return (response.data['pctBalance'] as num?)?.toInt() ?? 0;
-    } on DioException catch (e) {
-      _logger.e('PCT balance error: ${e.message}');
-      return 0;
     }
   }
 

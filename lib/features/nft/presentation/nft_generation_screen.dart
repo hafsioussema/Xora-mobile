@@ -289,6 +289,22 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
                             return;
                           }
 
+                          // Check PCT balance first
+                          final cost = _supply > 1 ? 10 * _supply : 10;
+                          try {
+                            final balance = await ApiService().getMyPctBalance();
+                            if (balance < cost) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Insufficient PCT balance. Need $cost PCT, have $balance PCT.')),
+                                );
+                              }
+                              return;
+                            }
+                          } catch (e) {
+                            // Continue even if balance check fails
+                          }
+
                           setState(() => _isGenerating = true);
                           
                           try {
@@ -301,11 +317,29 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
                               style: _selectedStyle.id,
                             );
                             
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('NFT Generation Successful!')),
-                              );
-                              // Handle result as needed (e.g., show it in a dialog or navigate)
+                            // Handle job polling if jobIds are returned
+                            final jobIds = result['jobIds'] as List<dynamic>?;
+                            if (jobIds != null && jobIds.isNotEmpty) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('Queued ${jobIds.length} NFT(s) for generation. Polling for results...')),
+                                );
+                              }
+                              
+                              // Start polling for job results
+                              await for (final nft in ApiService().pollNFTJobs(jobIds.cast<String>())) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('NFT "${nft.metadata?.name ?? nft.prompt.substring(0, 20)}" generated!')),
+                                  );
+                                }
+                              }
+                            } else {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('NFT Generation queued successfully!')),
+                                );
+                              }
                             }
                           } catch (e) {
                             if (mounted) {
@@ -320,14 +354,14 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.neonCyan,
                           foregroundColor: Colors.black,
-                          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
                           elevation: 0,
                         ),
                         child: Text(
-                          _isGenerating ? 'GENERATING...' : 'GENERATE',
+                          _isGenerating ? 'GENERATING...' : 'GENERATE (${_supply > 1 ? 10 * _supply : 10} PCT)',
                           style: GoogleFonts.jetBrainsMono(
                             fontWeight: FontWeight.bold,
                           ),

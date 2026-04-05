@@ -18,6 +18,7 @@ class AppTheme {
   static const Color primaryColor = neonCyan;
   static const Color secondaryColor = neonPurple;
   static const Color errorColor = neonMagenta;
+  static const Color errorRed = Color(0xFFFF4444);
   static const Color successColor = neonGreen;
   static const Color inputFill = glassBg;
   static const Color borderColor = glassBorder;
@@ -76,6 +77,10 @@ class AppTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: neonCyan),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: errorRed),
         ),
       ),
     );
