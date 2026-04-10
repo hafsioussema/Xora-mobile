@@ -22,8 +22,9 @@ class TemplateModel {
       description: json['description'] as String,
       icon: json['icon'] as String,
       configFields: (json['configFields'] as List?)
-          ?.map((e) => TemplateConfigField.fromJson(e))
-          .toList() ?? [],
+              ?.map((e) => TemplateConfigField.fromJson(e))
+              .toList() ??
+          [],
       supportsKnowledgeBase: json['supportsKnowledgeBase'] as bool? ?? false,
     );
   }
@@ -39,6 +40,9 @@ class TemplateConfigField {
   final List<String>? options;
   final bool requiresOAuth;
   final String? oauthType;
+  final Map<String, dynamic>? itemSchema;
+  final int? minItems;
+  final int? maxItems;
 
   TemplateConfigField({
     required this.key,
@@ -50,6 +54,9 @@ class TemplateConfigField {
     this.options,
     this.requiresOAuth = false,
     this.oauthType,
+    this.itemSchema,
+    this.minItems,
+    this.maxItems,
   });
 
   factory TemplateConfigField.fromJson(Map<String, dynamic> json) {
@@ -63,6 +70,13 @@ class TemplateConfigField {
       options: (json['options'] as List?)?.map((e) => e.toString()).toList(),
       requiresOAuth: json['requiresOAuth'] as bool? ?? false,
       oauthType: json['oauthType'] as String?,
+      itemSchema: json['itemSchema'] is Map<String, dynamic>
+          ? json['itemSchema'] as Map<String, dynamic>
+          : (json['itemSchema'] is Map
+              ? Map<String, dynamic>.from(json['itemSchema'] as Map)
+              : null),
+      minItems: (json['minItems'] as num?)?.toInt(),
+      maxItems: (json['maxItems'] as num?)?.toInt(),
     );
   }
 }

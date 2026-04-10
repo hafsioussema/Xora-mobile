@@ -669,6 +669,82 @@ class TradingBacktestResult {
   String get resolvedId => backtestId ?? id ?? '';
 }
 
+class TradingBacktestReliability {
+  final double score;
+  final String grade;
+  final String interpretation;
+
+  TradingBacktestReliability({
+    required this.score,
+    required this.grade,
+    required this.interpretation,
+  });
+
+  factory TradingBacktestReliability.fromJson(Map<String, dynamic> json) {
+    final reliabilityRaw = json['reliability'];
+    final reliability = reliabilityRaw is Map
+        ? Map<String, dynamic>.from(reliabilityRaw)
+        : <String, dynamic>{};
+
+    return TradingBacktestReliability(
+      score: _asDouble(reliability['score']),
+      grade: (reliability['grade'] ?? 'C').toString(),
+      interpretation: (reliability['interpretation'] ?? '').toString(),
+    );
+  }
+}
+
+class TradingBacktestCostStressRun {
+  final double feeMultiplier;
+  final double feeBps;
+  final double slippageBps;
+  final double totalReturnPct;
+  final double sharpeRatio;
+  final double maxDrawdownPct;
+
+  TradingBacktestCostStressRun({
+    required this.feeMultiplier,
+    required this.feeBps,
+    required this.slippageBps,
+    required this.totalReturnPct,
+    required this.sharpeRatio,
+    required this.maxDrawdownPct,
+  });
+
+  factory TradingBacktestCostStressRun.fromJson(Map<String, dynamic> json) {
+    final metricsRaw = json['metrics'];
+    final metrics = metricsRaw is Map
+        ? Map<String, dynamic>.from(metricsRaw)
+        : <String, dynamic>{};
+
+    return TradingBacktestCostStressRun(
+      feeMultiplier: _asDouble(json['fee_multiplier']),
+      feeBps: _asDouble(json['fee_bps']),
+      slippageBps: _asDouble(json['slippage_bps']),
+      totalReturnPct: _asDouble(metrics['total_return_pct']),
+      sharpeRatio: _asDouble(metrics['sharpe_ratio']),
+      maxDrawdownPct: _asDouble(metrics['max_drawdown_pct']),
+    );
+  }
+}
+
+class TradingBacktestCostStress {
+  final List<TradingBacktestCostStressRun> runs;
+
+  TradingBacktestCostStress({required this.runs});
+
+  factory TradingBacktestCostStress.fromJson(Map<String, dynamic> json) {
+    final rawRuns = json['runs'] as List<dynamic>? ?? [];
+    return TradingBacktestCostStress(
+      runs: rawRuns
+          .whereType<Map>()
+          .map((e) => TradingBacktestCostStressRun.fromJson(
+              Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
+}
+
 class TimeframeSignal {
   final String timeframe;
   final String direction;

@@ -1,28 +1,33 @@
 import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
 import '../models/template_model.dart';
 import '../models/workflow_model.dart';
 import '../repositories/workflow_repository.dart';
 import 'workflow_providers.dart';
 
-/// State class for the creation wizard — supports Telegram, WhatsApp and Discord
 class CreateWorkflowState {
   final int currentStep;
   final bool isLoading;
   final String? error;
   final List<TemplateModel> templates;
 
-  // Form Data
   final String name;
-  final String triggerType; // 'telegram' | 'whatsapp' | 'discord'
+  final String triggerType;
   final String? templateId;
   final String prompt;
+  final String description;
   final Map<String, dynamic> metadata;
+
   final bool googleSheetsConnected;
   final bool gmailConnected;
   final bool googleCalendarConnected;
 
-  // Platform-specific credentials
+  final bool isConnectingGoogle;
+  final bool isCheckingGoogleStatus;
+
   final String telegramToken;
   final String twilioAccountSid;
   final String twilioAuthToken;
@@ -31,6 +36,8 @@ class CreateWorkflowState {
   final String discordApplicationId;
   final String discordPublicKey;
   final List<File> selectedFiles;
+
+  final WorkflowModel? createdWorkflow;
 
   CreateWorkflowState({
     this.currentStep = 0,
@@ -41,10 +48,13 @@ class CreateWorkflowState {
     this.triggerType = 'telegram',
     this.templateId,
     this.prompt = '',
+    this.description = '',
     this.metadata = const {},
     this.googleSheetsConnected = false,
     this.gmailConnected = false,
     this.googleCalendarConnected = false,
+    this.isConnectingGoogle = false,
+    this.isCheckingGoogleStatus = false,
     this.telegramToken = '',
     this.twilioAccountSid = '',
     this.twilioAuthToken = '',
@@ -53,6 +63,7 @@ class CreateWorkflowState {
     this.discordApplicationId = '',
     this.discordPublicKey = '',
     this.selectedFiles = const [],
+    this.createdWorkflow,
   });
 
   CreateWorkflowState copyWith({
@@ -64,10 +75,13 @@ class CreateWorkflowState {
     String? triggerType,
     String? templateId,
     String? prompt,
+    String? description,
     Map<String, dynamic>? metadata,
     bool? googleSheetsConnected,
     bool? gmailConnected,
     bool? googleCalendarConnected,
+    bool? isConnectingGoogle,
+    bool? isCheckingGoogleStatus,
     String? telegramToken,
     String? twilioAccountSid,
     String? twilioAuthToken,
@@ -76,6 +90,7 @@ class CreateWorkflowState {
     String? discordApplicationId,
     String? discordPublicKey,
     List<File>? selectedFiles,
+    WorkflowModel? createdWorkflow,
   }) {
     return CreateWorkflowState(
       currentStep: currentStep ?? this.currentStep,
@@ -86,10 +101,16 @@ class CreateWorkflowState {
       triggerType: triggerType ?? this.triggerType,
       templateId: templateId ?? this.templateId,
       prompt: prompt ?? this.prompt,
+      description: description ?? this.description,
       metadata: metadata ?? this.metadata,
-      googleSheetsConnected: googleSheetsConnected ?? this.googleSheetsConnected,
+      googleSheetsConnected:
+          googleSheetsConnected ?? this.googleSheetsConnected,
       gmailConnected: gmailConnected ?? this.gmailConnected,
-      googleCalendarConnected: googleCalendarConnected ?? this.googleCalendarConnected,
+      googleCalendarConnected:
+          googleCalendarConnected ?? this.googleCalendarConnected,
+      isConnectingGoogle: isConnectingGoogle ?? this.isConnectingGoogle,
+      isCheckingGoogleStatus:
+          isCheckingGoogleStatus ?? this.isCheckingGoogleStatus,
       telegramToken: telegramToken ?? this.telegramToken,
       twilioAccountSid: twilioAccountSid ?? this.twilioAccountSid,
       twilioAuthToken: twilioAuthToken ?? this.twilioAuthToken,
@@ -98,7 +119,32 @@ class CreateWorkflowState {
       discordApplicationId: discordApplicationId ?? this.discordApplicationId,
       discordPublicKey: discordPublicKey ?? this.discordPublicKey,
       selectedFiles: selectedFiles ?? this.selectedFiles,
+      createdWorkflow: createdWorkflow ?? this.createdWorkflow,
     );
+  }
+
+  bool get isManualMode => triggerType == 'manual';
+
+  bool get canSubmit {
+    if (name.trim().isEmpty) return false;
+    if (templateId == null || templateId!.trim().isEmpty) return false;
+
+    if (isManualMode) {
+      return true;
+    }
+
+    switch (triggerType) {
+      case 'whatsapp':
+        return twilioAccountSid.trim().isNotEmpty &&
+            twilioAuthToken.trim().isNotEmpty &&
+            whatsappNumber.trim().isNotEmpty;
+      case 'discord':
+        return discordBotToken.trim().isNotEmpty &&
+            discordApplicationId.trim().isNotEmpty &&
+            discordPublicKey.trim().isNotEmpty;
+      default:
+        return telegramToken.trim().isNotEmpty;
+    }
   }
 }
 
@@ -106,28 +152,59 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
   final WorkflowRepository _repository;
   final Ref _ref;
 
-  CreateWorkflowNotifier(this._repository, this._ref) : super(CreateWorkflowState());
+  CreateWorkflowNotifier(this._repository, this._ref)
+      : super(CreateWorkflowState());
 
-  /// Load templates for the currently selected platform
   Future<void> loadTemplates() async {
-    state = state.copyWith(isLoading: true);
+    state = state.copyWith(isLoading: true, error: null);
     try {
-      final templates = await _repository.getTemplates(platform: state.triggerType);
+      final templates = state.triggerType == 'manual'
+          ? _repository.getManualTemplates()
+          : await _repository.getTemplates(platform: state.triggerType);
+
+      final selectedTemplate = state.templateId != null &&
+              templates.any((template) => template.id == state.templateId)
+          ? state.templateId
+          : (templates.isNotEmpty ? templates.first.id : null);
+
+      final nextMetadata = selectedTemplate == null
+          ? state.metadata
+          : _mergeDefaultTemplateMetadata(
+              templates, selectedTemplate, state.metadata);
+
       state = state.copyWith(
         isLoading: false,
         templates: templates,
+        templateId: selectedTemplate,
+        metadata: nextMetadata,
       );
-
-      // Auto-select first template if none selected
-      if (templates.isNotEmpty && state.templateId == null) {
-        selectTemplate(templates.first.id);
-      }
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
 
-  /// Switch platform and reload templates
+  Map<String, dynamic> _mergeDefaultTemplateMetadata(
+    List<TemplateModel> templates,
+    String templateId,
+    Map<String, dynamic> current,
+  ) {
+    final template = templates.firstWhere(
+      (template) => template.id == templateId,
+      orElse: () => templates.first,
+    );
+
+    final defaults = <String, dynamic>{};
+    for (final field in template.configFields) {
+      if (field.defaultValue != null) {
+        defaults[field.key] = field.defaultValue;
+      }
+    }
+    return {
+      ...defaults,
+      ...current,
+    };
+  }
+
   Future<void> changePlatform(String platform) async {
     if (platform == state.triggerType) return;
 
@@ -136,6 +213,7 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
       templateId: null,
       templates: [],
       metadata: {},
+      error: null,
     );
     await loadTemplates();
   }
@@ -153,178 +231,229 @@ class CreateWorkflowNotifier extends StateNotifier<CreateWorkflowState> {
   }
 
   void updateName(String name) {
-    state = state.copyWith(name: name);
+    state = state.copyWith(name: name, error: null);
+  }
+
+  void updateDescription(String description) {
+    state = state.copyWith(description: description, error: null);
   }
 
   void selectTemplate(String id) {
-    final template = state.templates.firstWhere((t) => t.id == id, orElse: () => state.templates.first);
-
-    final defaultMeta = <String, dynamic>{};
-    for (var field in template.configFields) {
-      if (field.defaultValue != null) {
-        defaultMeta[field.key] = field.defaultValue;
-      }
-    }
-
-    state = state.copyWith(
-      templateId: id,
-      metadata: {...defaultMeta, ...state.metadata},
-    );
+    if (state.templates.isEmpty) return;
+    final nextMeta =
+        _mergeDefaultTemplateMetadata(state.templates, id, state.metadata);
+    state = state.copyWith(templateId: id, metadata: nextMeta, error: null);
   }
 
   void updateMetadata(String key, dynamic value) {
     state = state.copyWith(
-      metadata: {...state.metadata, key: value},
+      metadata: {
+        ...state.metadata,
+        key: value,
+      },
+      error: null,
     );
   }
 
   void updatePrompt(String prompt) {
-    state = state.copyWith(prompt: prompt);
+    state = state.copyWith(prompt: prompt, error: null);
   }
 
-  // Telegram
   void updateToken(String token) {
-    state = state.copyWith(telegramToken: token);
+    state = state.copyWith(telegramToken: token, error: null);
   }
 
-  // WhatsApp (Twilio)
   void updateTwilioAccountSid(String sid) {
-    state = state.copyWith(twilioAccountSid: sid);
+    state = state.copyWith(twilioAccountSid: sid, error: null);
   }
 
   void updateTwilioAuthToken(String token) {
-    state = state.copyWith(twilioAuthToken: token);
+    state = state.copyWith(twilioAuthToken: token, error: null);
   }
 
   void updateWhatsappNumber(String number) {
-    state = state.copyWith(whatsappNumber: number);
+    state = state.copyWith(whatsappNumber: number, error: null);
   }
 
-  // Discord
   void updateDiscordBotToken(String token) {
-    state = state.copyWith(discordBotToken: token);
+    state = state.copyWith(discordBotToken: token, error: null);
   }
 
   void updateDiscordApplicationId(String id) {
-    state = state.copyWith(discordApplicationId: id);
+    state = state.copyWith(discordApplicationId: id, error: null);
   }
 
   void updateDiscordPublicKey(String key) {
-    state = state.copyWith(discordPublicKey: key);
+    state = state.copyWith(discordPublicKey: key, error: null);
   }
 
   void addFile(File file) {
-    state = state.copyWith(selectedFiles: [...state.selectedFiles, file]);
+    state = state
+        .copyWith(selectedFiles: [...state.selectedFiles, file], error: null);
   }
 
   void removeFile(int index) {
     final list = List<File>.from(state.selectedFiles);
+    if (index < 0 || index >= list.length) return;
     list.removeAt(index);
-    state = state.copyWith(selectedFiles: list);
+    state = state.copyWith(selectedFiles: list, error: null);
   }
 
-  void toggleGoogleSheetsConnection() {
-    state = state.copyWith(googleSheetsConnected: !state.googleSheetsConnected);
-  }
+  Future<void> startGoogleOAuth() async {
+    state = state.copyWith(isConnectingGoogle: true, error: null);
+    try {
+      final authUrl = await _repository.getGoogleAuthorizeUrl();
+      if (authUrl.trim().isEmpty) {
+        throw Exception('Google authorization URL is empty');
+      }
 
-  void toggleGmailConnection() {
-    state = state.copyWith(gmailConnected: !state.gmailConnected);
-  }
+      final uri = Uri.parse(authUrl);
+      final canLaunch = await canLaunchUrl(uri);
+      if (!canLaunch) {
+        throw Exception('Cannot open Google authorization URL on this device');
+      }
 
-  void toggleGoogleCalendarConnection() {
-    state = state.copyWith(googleCalendarConnected: !state.googleCalendarConnected);
-  }
-
-  /// Validate Step 3 fields based on platform
-  bool _hasValidCredentials() {
-    switch (state.triggerType) {
-      case 'whatsapp':
-        return state.twilioAccountSid.trim().isNotEmpty &&
-            state.twilioAuthToken.trim().isNotEmpty &&
-            state.whatsappNumber.trim().isNotEmpty;
-      case 'discord':
-        return state.discordBotToken.trim().isNotEmpty &&
-            state.discordApplicationId.trim().isNotEmpty &&
-            state.discordPublicKey.trim().isNotEmpty;
-      default: // telegram
-        return state.telegramToken.trim().isNotEmpty;
+      final launched =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched) {
+        throw Exception('Failed to launch Google authorization in browser');
+      }
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+    } finally {
+      state = state.copyWith(isConnectingGoogle: false);
     }
   }
 
-  /// Create workflow with platform-specific metadata
+  Future<void> refreshGoogleConnectionStatus() async {
+    state = state.copyWith(isCheckingGoogleStatus: true, error: null);
+    try {
+      final connected = await _repository.getGoogleConnectionStatus();
+      state = state.copyWith(
+        googleSheetsConnected: connected,
+        gmailConnected: connected,
+        googleCalendarConnected: connected,
+      );
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+    } finally {
+      state = state.copyWith(isCheckingGoogleStatus: false);
+    }
+  }
+
+  Future<void> disconnectGoogle() async {
+    state = state.copyWith(isCheckingGoogleStatus: true, error: null);
+    try {
+      await _repository.disconnectGoogle();
+      state = state.copyWith(
+        googleSheetsConnected: false,
+        gmailConnected: false,
+        googleCalendarConnected: false,
+      );
+    } catch (e) {
+      state = state.copyWith(error: e.toString());
+    } finally {
+      state = state.copyWith(isCheckingGoogleStatus: false);
+    }
+  }
+
   Future<WorkflowModel?> createWorkflow() async {
-    if (state.name.isEmpty || state.templateId == null || !_hasValidCredentials()) {
-      state = state.copyWith(error: "Please fill all required fields");
+    if (!state.canSubmit) {
+      state = state.copyWith(
+        error: 'Please fill all required fields before launching.',
+      );
       return null;
     }
 
-    state = state.copyWith(isLoading: true);
+    state = state.copyWith(isLoading: true, error: null);
     try {
       final platformMeta = <String, dynamic>{
         ...state.metadata,
-        'prompt': state.prompt,
       };
 
-      // Add platform-specific credentials
+      if (state.prompt.trim().isNotEmpty) {
+        platformMeta['prompt'] = state.prompt.trim();
+      }
+
       switch (state.triggerType) {
         case 'whatsapp':
-          platformMeta['twilioAccountSid'] = state.twilioAccountSid;
-          platformMeta['twilioAuthToken'] = state.twilioAuthToken;
-          platformMeta['whatsappNumber'] = state.whatsappNumber;
+          platformMeta['twilioAccountSid'] = state.twilioAccountSid.trim();
+          platformMeta['twilioAuthToken'] = state.twilioAuthToken.trim();
+          platformMeta['whatsappNumber'] = state.whatsappNumber.trim();
+          platformMeta['TWILIO_ACCOUNT_SID'] = state.twilioAccountSid.trim();
+          platformMeta['TWILIO_AUTH_TOKEN'] = state.twilioAuthToken.trim();
+          platformMeta['WHATSAPP_NUMBER'] = state.whatsappNumber.trim();
           break;
         case 'discord':
-          platformMeta['discordBotToken'] = state.discordBotToken;
-          platformMeta['discordApplicationId'] = state.discordApplicationId;
-          platformMeta['discordPublicKey'] = state.discordPublicKey;
+          platformMeta['discordBotToken'] = state.discordBotToken.trim();
+          platformMeta['discordApplicationId'] =
+              state.discordApplicationId.trim();
+          platformMeta['discordPublicKey'] = state.discordPublicKey.trim();
+          platformMeta['BOT_TOKEN'] = state.discordBotToken.trim();
+          platformMeta['APPLICATION_ID'] = state.discordApplicationId.trim();
+          platformMeta['PUBLIC_KEY'] = state.discordPublicKey.trim();
           break;
-        default: // telegram
-          platformMeta['telegramBotToken'] = state.telegramToken;
+        case 'telegram':
+          platformMeta['telegramBotToken'] = state.telegramToken.trim();
+          platformMeta['BOT_TOKEN'] = state.telegramToken.trim();
+          break;
+        case 'manual':
+          break;
+        default:
           break;
       }
 
-      final data = {
-        'name': state.name,
+      final payload = {
+        'name': state.name.trim(),
+        'description':
+            state.description.trim().isEmpty ? null : state.description.trim(),
         'triggerType': state.triggerType,
         'templateId': state.templateId,
-        'prompt': state.prompt,
         'metadata': platformMeta,
       };
 
-      final workflow = await _repository.createWorkflow(data);
+      final workflow = await _repository.createWorkflow(payload);
 
-      // Handle RAG uploads if files are selected
       if (state.selectedFiles.isNotEmpty) {
         try {
           var kb = await _repository.getKnowledgeBase(workflow.id);
-          
-          // Create KB if it doesn't exist
           kb ??= await _repository.createKnowledgeBase(
             workflowId: workflow.id,
-            name: '${state.name} Knowledge Base',
+            name: '${state.name.trim()} Knowledge Base',
           );
 
           for (final file in state.selectedFiles) {
             await _repository.uploadFile(kb.id, file);
           }
         } catch (kbError) {
-          // Log KB error but don't fail the whole creation if workflow exists
-          print('KB Upload Error: $kbError');
+          state = state.copyWith(
+            error:
+                'Workflow created, but one or more knowledge files failed to upload: $kbError',
+          );
         }
       }
 
-      // Refresh list
-      _ref.invalidate(workflowListProvider); // Ensure fresh reload
+      _ref.invalidate(workflowListProvider);
 
-      state = state.copyWith(isLoading: false, selectedFiles: []);
+      state = state.copyWith(
+        isLoading: false,
+        selectedFiles: const [],
+        createdWorkflow: workflow,
+      );
       return workflow;
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
       return null;
     }
   }
+
+  void clearError() {
+    state = state.copyWith(error: null);
+  }
 }
 
-final createWorkflowProvider = StateNotifierProvider.autoDispose<CreateWorkflowNotifier, CreateWorkflowState>((ref) {
+final createWorkflowProvider = StateNotifierProvider.autoDispose<
+    CreateWorkflowNotifier, CreateWorkflowState>((ref) {
   final repository = ref.watch(workflowRepositoryProvider);
   return CreateWorkflowNotifier(repository, ref);
 });
