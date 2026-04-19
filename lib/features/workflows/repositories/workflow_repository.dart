@@ -216,6 +216,10 @@ class WorkflowRepository {
     List<String>? integrations,
     String? category,
     int? topK,
+    String? billingMode,
+    String? provider,
+    String? model,
+    String? apiKey,
   }) async {
     try {
       final response = await _apiService.post(
@@ -227,11 +231,34 @@ class WorkflowRepository {
             'integrations': integrations,
           if (category != null && category.isNotEmpty) 'category': category,
           if (topK != null) 'topK': topK,
+          if (billingMode != null) 'billingMode': billingMode,
+          if (provider != null && provider.isNotEmpty) 'provider': provider,
+          if (model != null && model.isNotEmpty) 'model': model,
+          if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
         },
       );
       return Map<String, dynamic>.from(response.data as Map);
     } catch (e) {
       _logger.e('Error generating AI workflow: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchAiProviderModels({
+    required String provider,
+    required String apiKey,
+  }) async {
+    try {
+      final response = await _apiService.post(
+        '/ai/providers/models',
+        data: {
+          'provider': provider,
+          'apiKey': apiKey,
+        },
+      );
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error fetching AI provider models: $e');
       rethrow;
     }
   }

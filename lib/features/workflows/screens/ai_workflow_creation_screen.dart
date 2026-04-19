@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../theme/app_theme.dart';
@@ -23,12 +24,21 @@ class AiWorkflowCreationScreen extends StatefulWidget {
 class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
   final WorkflowRepository _repository = WorkflowRepository();
   final TextEditingController _promptController = TextEditingController();
+  final TextEditingController _apiKeyController = TextEditingController();
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
 
   Timer? _estimateDebounce;
 
   bool _isEstimating = false;
   bool _isGenerating = false;
   bool _isCreating = false;
+  bool _isLoadingModels = false;
+  bool _rememberApiKey = false;
+
+  String _billingMode = 'pct';
+  String _selectedProvider = 'gemini';
+  String? _selectedModel;
+  List<Map<String, String>> _availableModels = [];
 
   String? _error;
   int? _estimatedPct;
@@ -37,6 +47,12 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
   Map<String, dynamic>? _generatedWorkflow;
   String _suggestedName = '';
   String _explanation = '';
+
+  static const List<Map<String, String>> _providerOptions = [
+    {'id': 'gemini', 'label': 'Gemini'},
+    {'id': 'openai', 'label': 'OpenAI'},
+    {'id': 'anthropic', 'label': 'Claude'},
+  ];
 
   static const List<String> _suggestions = [
     'Create a customer support workflow that classifies incoming messages, searches a knowledge base, and escalates urgent issues.',
@@ -49,17 +65,51 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
   void initState() {
     super.initState();
     _promptController.addListener(_onPromptChanged);
+    _apiKeyController.addListener(_onApiKeyChanged);
+    _loadStoredApiKey();
   }
 
   @override
   void dispose() {
     _estimateDebounce?.cancel();
     _promptController.removeListener(_onPromptChanged);
+    _apiKeyController.removeListener(_onApiKeyChanged);
     _promptController.dispose();
+    _apiKeyController.dispose();
     super.dispose();
   }
 
+  Future<void> _loadStoredApiKey() async {
+    try {
+      final key = await _secureStorage.read(key: _apiKeyStorageKey);
+      if (!mounted) return;
+      if (key != null && key.isNotEmpty) {
+        setState(() {
+          _apiKeyController.text = key;
+          _rememberApiKey = true;
+        });
+      } else {
+        setState(() {
+          _apiKeyController.clear();
+          _rememberApiKey = false;
+        });
+      }
+    } catch (_) {
+      // Best effort only
+    }
+  }
+
+  String get _apiKeyStorageKey => 'ai_byok_api_key_$_selectedProvider';
+
+  bool get _isByokMode => _billingMode == 'byok';
+
   void _onPromptChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+
+    if (_isByokMode) return;
+
     final prompt = _promptController.text.trim();
     _estimateDebounce?.cancel();
 
@@ -73,6 +123,43 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     _estimateDebounce = Timer(const Duration(milliseconds: 400), () {
       _estimate(prompt);
     });
+  }
+
+  void _onApiKeyChanged() {
+    if (!_isByokMode || !mounted) return;
+    setState(() {});
+  }
+
+  String _mapUiErrorMessage(Object error) {
+    final raw = error.toString();
+    final normalized = raw.toLowerCase();
+
+    if (normalized.contains('invalid_api_key') ||
+        normalized.contains('provider authentication failed') ||
+        normalized.contains('api authentication failed')) {
+      return 'Invalid API key. Please verify the key and provider permissions.';
+    }
+    if (normalized.contains('model_not_available') ||
+        normalized.contains('selected model is unavailable')) {
+      return 'This model is not available for your API key. Try another model.';
+    }
+    if (normalized.contains('provider_rate_limit') ||
+        normalized.contains('rate limit')) {
+      return 'Rate limit reached. Please wait a bit and retry.';
+    }
+    if (normalized.contains('provider_quota_exceeded') ||
+        normalized.contains('quota exceeded')) {
+      return 'Provider quota exceeded. Top up quota or use another provider.';
+    }
+    if (normalized.contains('provider_unavailable') ||
+        normalized.contains('temporarily unavailable')) {
+      return 'Provider is temporarily unavailable. Please retry shortly.';
+    }
+    if (normalized.contains('provider_request_invalid')) {
+      return 'Invalid request sent to provider. Check provider/model selection.';
+    }
+
+    return raw;
   }
 
   Future<void> _estimate(String prompt) async {
@@ -99,16 +186,33 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
         _estimatedPct = null;
       });
     } finally {
-      if (!mounted) return;
-      setState(() {
-        _isEstimating = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isEstimating = false;
+        });
+      }
     }
   }
 
   Future<void> _generate() async {
     final prompt = _promptController.text.trim();
     if (prompt.isEmpty || _isGenerating) return;
+
+    final apiKey = _apiKeyController.text.trim();
+    if (_isByokMode) {
+      if (_selectedModel == null || _selectedModel!.isEmpty) {
+        setState(() {
+          _error = 'Please load and select a model for BYOK mode.';
+        });
+        return;
+      }
+      if (apiKey.isEmpty) {
+        setState(() {
+          _error = 'Please enter your API key for BYOK mode.';
+        });
+        return;
+      }
+    }
 
     setState(() {
       _isGenerating = true;
@@ -119,38 +223,57 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     });
 
     try {
-      final estimate = await _repository.estimatePricing(
-        feature: 'workflow-generation',
-        signal: prompt,
-      );
+      if (!_isByokMode) {
+        final estimate = await _repository.estimatePricing(
+          feature: 'workflow-generation',
+          signal: prompt,
+        );
 
-      final canAfford = estimate['canAffordMinimum'] == true;
-      final estimatedPct = (estimate['estimatedPct'] as num?)?.toInt() ?? 0;
-      final currentBalance = (estimate['currentBalance'] as num?)?.toInt() ?? 0;
+        final canAfford = estimate['canAffordMinimum'] == true;
+        final estimatedPct = (estimate['estimatedPct'] as num?)?.toInt() ?? 0;
+        final currentBalance =
+            (estimate['currentBalance'] as num?)?.toInt() ?? 0;
 
-      setState(() {
-        _estimatedPct = estimatedPct;
-        _currentBalance = currentBalance;
-      });
-
-      if (!canAfford) {
         setState(() {
-          _error =
-              'Insufficient PCT balance: $currentBalance available, ${(estimate['minimumPct'] as num?)?.toInt() ?? estimatedPct} minimum required.';
+          _estimatedPct = estimatedPct;
+          _currentBalance = currentBalance;
         });
 
-        await BuyCoinsSheet.show(
-          context,
-          currentBalance: _currentBalance ?? 0,
-          onPurchaseComplete: () => _estimate(prompt),
-        );
-        return;
+        if (!canAfford) {
+          setState(() {
+            _error =
+                'Insufficient PCT balance: $currentBalance available, ${(estimate['minimumPct'] as num?)?.toInt() ?? estimatedPct} minimum required.';
+          });
+
+          if (!mounted) return;
+
+          await BuyCoinsSheet.show(
+            context,
+            currentBalance: _currentBalance ?? 0,
+            onPurchaseComplete: () => _estimate(prompt),
+          );
+          return;
+        }
       }
 
-      final response = await _repository.aiGenerateWorkflow(prompt: prompt);
+      final response = await _repository.aiGenerateWorkflow(
+        prompt: prompt,
+        billingMode: _billingMode,
+        provider: _isByokMode ? _selectedProvider : null,
+        model: _isByokMode ? _selectedModel : null,
+        apiKey: _isByokMode ? apiKey : null,
+      );
       final workflow = response['workflow'];
       if (workflow is! Map<String, dynamic>) {
         throw Exception('Invalid AI workflow payload');
+      }
+
+      if (_isByokMode) {
+        if (_rememberApiKey) {
+          await _secureStorage.write(key: _apiKeyStorageKey, value: apiKey);
+        } else {
+          await _secureStorage.delete(key: _apiKeyStorageKey);
+        }
       }
 
       if (!mounted) return;
@@ -163,13 +286,76 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = _mapUiErrorMessage(e);
       });
     } finally {
+      if (mounted) {
+        setState(() {
+          _isGenerating = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadModels() async {
+    final apiKey = _apiKeyController.text.trim();
+    if (apiKey.isEmpty) {
+      setState(() {
+        _error = 'Please enter your API key first.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isLoadingModels = true;
+      _error = null;
+      _availableModels = [];
+      _selectedModel = null;
+    });
+
+    try {
+      final response = await _repository.fetchAiProviderModels(
+        provider: _selectedProvider,
+        apiKey: apiKey,
+      );
+
+      final modelsRaw = response['models'];
+      final defaultModel = response['defaultModel']?.toString();
+
+      if (modelsRaw is! List) {
+        throw Exception('Invalid model list returned by server');
+      }
+
+      final parsed = modelsRaw
+          .map<Map<String, String>>((entry) {
+            if (entry is Map) {
+              final id = (entry['id'] ?? '').toString();
+              final displayName = (entry['displayName'] ?? id).toString();
+              return {'id': id, 'displayName': displayName};
+            }
+            return {'id': '', 'displayName': ''};
+          })
+          .where((m) => (m['id'] ?? '').isNotEmpty)
+          .toList();
+
       if (!mounted) return;
       setState(() {
-        _isGenerating = false;
+        _availableModels = parsed;
+        _selectedModel = parsed.any((m) => m['id'] == defaultModel)
+            ? defaultModel
+            : (parsed.isNotEmpty ? parsed.first['id'] : null);
       });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = _mapUiErrorMessage(e);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingModels = false;
+        });
+      }
     }
   }
 
@@ -209,20 +395,25 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = _mapUiErrorMessage(e);
       });
     } finally {
-      if (!mounted) return;
-      setState(() {
-        _isCreating = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isCreating = false;
+        });
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final canGenerate =
-        _promptController.text.trim().isNotEmpty && !_isGenerating;
+    final canGenerate = _promptController.text.trim().isNotEmpty &&
+        !_isGenerating &&
+        (!_isByokMode ||
+            (_apiKeyController.text.trim().isNotEmpty &&
+                _selectedModel != null &&
+                _selectedModel!.isNotEmpty));
 
     return Scaffold(
       backgroundColor: AppTheme.bgPrimary,
@@ -300,6 +491,174 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
                             ),
                           ),
                         ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            _buildModeChip('pct', 'PCT Billing'),
+                            const SizedBox(width: 8),
+                            _buildModeChip('byok', 'BYOK'),
+                          ],
+                        ),
+                        if (_isByokMode) ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: DropdownButtonFormField<String>(
+                                  initialValue: _selectedProvider,
+                                  dropdownColor: AppTheme.bgSecondary,
+                                  style: const TextStyle(
+                                    color: AppTheme.textPrimary,
+                                    fontSize: 12,
+                                  ),
+                                  decoration: InputDecoration(
+                                    labelText: 'Provider',
+                                    labelStyle: const TextStyle(
+                                      color: AppTheme.textTertiary,
+                                      fontSize: 11,
+                                    ),
+                                    filled: true,
+                                    fillColor: AppTheme.glassBg,
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                      borderSide: const BorderSide(
+                                          color: AppTheme.glassBorder),
+                                    ),
+                                  ),
+                                  items: _providerOptions
+                                      .map((provider) => DropdownMenuItem(
+                                            value: provider['id'],
+                                            child: Text(provider['label']!),
+                                          ))
+                                      .toList(),
+                                  onChanged: (value) async {
+                                    if (value == null) return;
+                                    setState(() {
+                                      _selectedProvider = value;
+                                      _availableModels = [];
+                                      _selectedModel = null;
+                                    });
+                                    await _loadStoredApiKey();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _apiKeyController,
+                            obscureText: true,
+                            style: const TextStyle(color: AppTheme.textPrimary),
+                            decoration: InputDecoration(
+                              hintText:
+                                  'Enter your ${_selectedProvider.toUpperCase()} API key',
+                              hintStyle: const TextStyle(
+                                  color: AppTheme.textTertiary, fontSize: 11),
+                              filled: true,
+                              fillColor: AppTheme.glassBg,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                borderSide: const BorderSide(
+                                    color: AppTheme.glassBorder),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed:
+                                      _isLoadingModels ? null : _loadModels,
+                                  style: OutlinedButton.styleFrom(
+                                    side: const BorderSide(
+                                        color: AppTheme.glassBorder),
+                                    foregroundColor: AppTheme.textPrimary,
+                                  ),
+                                  child: Text(_isLoadingModels
+                                      ? 'Loading models...'
+                                      : 'Load Models'),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_availableModels.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            DropdownButtonFormField<String>(
+                              initialValue: _selectedModel,
+                              dropdownColor: AppTheme.bgSecondary,
+                              style: const TextStyle(
+                                color: AppTheme.textPrimary,
+                                fontSize: 12,
+                              ),
+                              decoration: InputDecoration(
+                                labelText: 'Model',
+                                labelStyle: const TextStyle(
+                                  color: AppTheme.textTertiary,
+                                  fontSize: 11,
+                                ),
+                                filled: true,
+                                fillColor: AppTheme.glassBg,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: const BorderSide(
+                                      color: AppTheme.glassBorder),
+                                ),
+                              ),
+                              items: _availableModels
+                                  .map(
+                                    (m) => DropdownMenuItem(
+                                      value: m['id'],
+                                      child: Text(
+                                          m['displayName'] ?? m['id'] ?? ''),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) {
+                                setState(() {
+                                  _selectedModel = value;
+                                });
+                              },
+                            ),
+                          ],
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Checkbox(
+                                value: _rememberApiKey,
+                                onChanged: (value) async {
+                                  final remember = value ?? false;
+                                  setState(() {
+                                    _rememberApiKey = remember;
+                                  });
+                                  if (!remember) {
+                                    await _secureStorage.delete(
+                                        key: _apiKeyStorageKey);
+                                  }
+                                },
+                                activeColor: AppTheme.neonCyan,
+                              ),
+                              const Expanded(
+                                child: Text(
+                                  'Remember API key on this device',
+                                  style: TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         const SizedBox(height: 10),
                         Wrap(
                           spacing: 8,
@@ -344,9 +703,11 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          _isEstimating
-                              ? 'Estimating PCT cost...'
-                              : 'Estimated charge: ${_estimatedPct ?? '-'} PCT${_currentBalance != null ? '  |  Balance: $_currentBalance PCT' : ''}',
+                          _isByokMode
+                              ? 'BYOK mode: no PCT charge is applied.'
+                              : _isEstimating
+                                  ? 'Estimating PCT cost...'
+                                  : 'Estimated charge: ${_estimatedPct ?? '-'} PCT${_currentBalance != null ? '  |  Balance: $_currentBalance PCT' : ''}',
                           style: const TextStyle(
                               color: AppTheme.textTertiary, fontSize: 11),
                         ),
@@ -411,8 +772,9 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
                     const SizedBox(height: 12),
                     GlassCard(
                       padding: const EdgeInsets.all(12),
-                      borderColor: AppTheme.errorColor.withOpacity(0.35),
-                      backgroundColor: AppTheme.errorColor.withOpacity(0.08),
+                      borderColor: AppTheme.errorColor.withValues(alpha: 0.35),
+                      backgroundColor:
+                          AppTheme.errorColor.withValues(alpha: 0.08),
                       child: Text(
                         _error!,
                         style: const TextStyle(
@@ -427,6 +789,49 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildModeChip(String mode, String label) {
+    final selected = _billingMode == mode;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _billingMode = mode;
+          _error = null;
+          _estimateDebounce?.cancel();
+          if (_billingMode == 'pct') {
+            _availableModels = [];
+            _selectedModel = null;
+            final prompt = _promptController.text.trim();
+            if (prompt.isNotEmpty) {
+              _estimate(prompt);
+            }
+          } else {
+            _estimatedPct = null;
+          }
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppTheme.neonCyan.withValues(alpha: 0.18)
+              : AppTheme.glassBg,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? AppTheme.neonCyan : AppTheme.glassBorder,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected ? AppTheme.neonCyan : AppTheme.textSecondary,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }
