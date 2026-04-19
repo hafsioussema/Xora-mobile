@@ -246,19 +246,54 @@ class WorkflowRepository {
 
   Future<Map<String, dynamic>> fetchAiProviderModels({
     required String provider,
-    required String apiKey,
+    String? apiKey,
   }) async {
     try {
       final response = await _apiService.post(
         '/ai/providers/models',
         data: {
           'provider': provider,
-          'apiKey': apiKey,
+          if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
         },
       );
       return Map<String, dynamic>.from(response.data as Map);
     } catch (e) {
       _logger.e('Error fetching AI provider models: $e');
+      rethrow;
+    }
+  }
+
+  Future<String> getGithubAuthorizeUrl({String? returnTo}) async {
+    try {
+      final response = await _apiService.get(
+        '/github-auth/authorize',
+        queryParameters: {
+          if (returnTo != null && returnTo.isNotEmpty) 'returnTo': returnTo,
+        },
+      );
+      final data = response.data as Map<String, dynamic>;
+      return (data['authUrl'] ?? '').toString();
+    } catch (e) {
+      _logger.e('Error getting GitHub authorize URL: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> getGithubConnectionStatus() async {
+    try {
+      final response = await _apiService.get('/github-auth/status');
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error checking GitHub connection status: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> disconnectGithub() async {
+    try {
+      await _apiService.post('/github-auth/disconnect', data: {});
+    } catch (e) {
+      _logger.e('Error disconnecting GitHub account: $e');
       rethrow;
     }
   }
