@@ -501,6 +501,7 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen>
         'description': _promptController.text.trim(),
         'triggerType': 'manual',
         'templateId': 'manual',
+        'isActive': false,
         'metadata': {
           'aiGeneratedWorkflow': _generatedWorkflow,
           'aiExplanation': _explanation,
