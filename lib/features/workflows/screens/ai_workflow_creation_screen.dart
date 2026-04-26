@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../theme/app_theme.dart';
 import '../../../widgets/animated_background.dart';
@@ -21,7 +22,8 @@ class AiWorkflowCreationScreen extends StatefulWidget {
       _AiWorkflowCreationScreenState();
 }
 
-class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
+class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen>
+    with WidgetsBindingObserver {
   final WorkflowRepository _repository = WorkflowRepository();
   final TextEditingController _promptController = TextEditingController();
   final TextEditingController _apiKeyController = TextEditingController();
@@ -34,6 +36,9 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
   bool _isCreating = false;
   bool _isLoadingModels = false;
   bool _rememberApiKey = false;
+  bool _isGithubConnecting = false;
+  bool _githubConnected = false;
+  String? _githubLogin;
 
   String _billingMode = 'pct';
   String _selectedProvider = 'gemini';
@@ -52,6 +57,7 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     {'id': 'gemini', 'label': 'Gemini'},
     {'id': 'openai', 'label': 'OpenAI'},
     {'id': 'anthropic', 'label': 'Claude'},
+    {'id': 'github', 'label': 'GitHub Copilot'},
   ];
 
   static const List<String> _suggestions = [
@@ -64,13 +70,16 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _promptController.addListener(_onPromptChanged);
     _apiKeyController.addListener(_onApiKeyChanged);
     _loadStoredApiKey();
+    _refreshGithubStatus();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _estimateDebounce?.cancel();
     _promptController.removeListener(_onPromptChanged);
     _apiKeyController.removeListener(_onApiKeyChanged);
@@ -79,7 +88,26 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _isByokMode &&
+        _isGithubProvider) {
+      _refreshGithubStatus();
+    }
+    super.didChangeAppLifecycleState(state);
+  }
+
   Future<void> _loadStoredApiKey() async {
+    if (_isGithubProvider) {
+      if (!mounted) return;
+      setState(() {
+        _apiKeyController.clear();
+        _rememberApiKey = false;
+      });
+      return;
+    }
+
     try {
       final key = await _secureStorage.read(key: _apiKeyStorageKey);
       if (!mounted) return;
@@ -99,9 +127,27 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     }
   }
 
+  Future<void> _refreshGithubStatus() async {
+    try {
+      final status = await _repository.getGithubConnectionStatus();
+      if (!mounted) return;
+      setState(() {
+        _githubConnected = status['connected'] == true;
+        _githubLogin = status['login']?.toString();
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _githubConnected = false;
+        _githubLogin = null;
+      });
+    }
+  }
+
   String get _apiKeyStorageKey => 'ai_byok_api_key_$_selectedProvider';
 
   bool get _isByokMode => _billingMode == 'byok';
+  bool get _isGithubProvider => _selectedProvider == 'github';
 
   void _onPromptChanged() {
     if (mounted) {
@@ -147,6 +193,9 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
         normalized.contains('rate limit')) {
       return 'Rate limit reached. Please wait a bit and retry.';
     }
+    if (normalized.contains('no_github_models_available_now')) {
+      return 'No GitHub models are currently available for your account. Please retry later.';
+    }
     if (normalized.contains('provider_quota_exceeded') ||
         normalized.contains('quota exceeded')) {
       return 'Provider quota exceeded. Top up quota or use another provider.';
@@ -154,6 +203,13 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     if (normalized.contains('provider_unavailable') ||
         normalized.contains('temporarily unavailable')) {
       return 'Provider is temporarily unavailable. Please retry shortly.';
+    }
+    if (normalized.contains('github_oauth_required')) {
+      return 'Connect GitHub Copilot first, then load models.';
+    }
+    if (normalized.contains('provider_permission_denied') ||
+        normalized.contains('models:read')) {
+      return 'GitHub permission missing (models:read). Reconnect and approve access.';
     }
     if (normalized.contains('provider_request_invalid')) {
       return 'Invalid request sent to provider. Check provider/model selection.';
@@ -200,13 +256,20 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
 
     final apiKey = _apiKeyController.text.trim();
     if (_isByokMode) {
+      if (_isGithubProvider && !_githubConnected) {
+        setState(() {
+          _error =
+              'Connect GitHub Copilot first to generate with this provider.';
+        });
+        return;
+      }
       if (_selectedModel == null || _selectedModel!.isEmpty) {
         setState(() {
           _error = 'Please load and select a model for BYOK mode.';
         });
         return;
       }
-      if (apiKey.isEmpty) {
+      if (!_isGithubProvider && apiKey.isEmpty) {
         setState(() {
           _error = 'Please enter your API key for BYOK mode.';
         });
@@ -261,14 +324,14 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
         billingMode: _billingMode,
         provider: _isByokMode ? _selectedProvider : null,
         model: _isByokMode ? _selectedModel : null,
-        apiKey: _isByokMode ? apiKey : null,
+        apiKey: _isByokMode && !_isGithubProvider ? apiKey : null,
       );
       final workflow = response['workflow'];
       if (workflow is! Map<String, dynamic>) {
         throw Exception('Invalid AI workflow payload');
       }
 
-      if (_isByokMode) {
+      if (_isByokMode && !_isGithubProvider) {
         if (_rememberApiKey) {
           await _secureStorage.write(key: _apiKeyStorageKey, value: apiKey);
         } else {
@@ -299,9 +362,16 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
 
   Future<void> _loadModels() async {
     final apiKey = _apiKeyController.text.trim();
-    if (apiKey.isEmpty) {
+    if (!_isGithubProvider && apiKey.isEmpty) {
       setState(() {
         _error = 'Please enter your API key first.';
+      });
+      return;
+    }
+
+    if (_isGithubProvider && !_githubConnected) {
+      setState(() {
+        _error = 'Connect GitHub Copilot first to load models.';
       });
       return;
     }
@@ -316,7 +386,7 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     try {
       final response = await _repository.fetchAiProviderModels(
         provider: _selectedProvider,
-        apiKey: apiKey,
+        apiKey: _isGithubProvider ? null : apiKey,
       );
 
       final modelsRaw = response['models'];
@@ -359,6 +429,64 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     }
   }
 
+  Future<void> _connectGithubCopilot() async {
+    setState(() {
+      _isGithubConnecting = true;
+      _error = null;
+    });
+
+    try {
+      final authUrl = await _repository.getGithubAuthorizeUrl();
+
+      final uri = Uri.parse(authUrl);
+      final canLaunch = await canLaunchUrl(uri);
+      if (!canLaunch) {
+        throw Exception('Cannot open GitHub authorization URL on this device');
+      }
+
+      final launched =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched) {
+        throw Exception('Failed to launch GitHub authorization in browser');
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _error =
+            'Complete GitHub approval in your browser, then return to app.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = _mapUiErrorMessage(e);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isGithubConnecting = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _disconnectGithubCopilot() async {
+    try {
+      await _repository.disconnectGithub();
+      if (!mounted) return;
+      setState(() {
+        _githubConnected = false;
+        _githubLogin = null;
+        _availableModels = [];
+        _selectedModel = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = _mapUiErrorMessage(e);
+      });
+    }
+  }
+
   Future<void> _createWorkflow() async {
     if (_generatedWorkflow == null || _isCreating) return;
 
@@ -373,6 +501,7 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
         'description': _promptController.text.trim(),
         'triggerType': 'manual',
         'templateId': 'manual',
+        'isActive': false,
         'metadata': {
           'aiGeneratedWorkflow': _generatedWorkflow,
           'aiExplanation': _explanation,
@@ -411,7 +540,9 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
     final canGenerate = _promptController.text.trim().isNotEmpty &&
         !_isGenerating &&
         (!_isByokMode ||
-            (_apiKeyController.text.trim().isNotEmpty &&
+            ((_isGithubProvider
+                    ? _githubConnected
+                    : _apiKeyController.text.trim().isNotEmpty) &&
                 _selectedModel != null &&
                 _selectedModel!.isNotEmpty));
 
@@ -540,35 +671,75 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
                                       _selectedProvider = value;
                                       _availableModels = [];
                                       _selectedModel = null;
+                                      _error = null;
                                     });
                                     await _loadStoredApiKey();
+                                    if (_selectedProvider == 'github') {
+                                      await _refreshGithubStatus();
+                                    }
                                   },
                                 ),
                               ),
                             ],
                           ),
                           const SizedBox(height: 8),
-                          TextField(
-                            controller: _apiKeyController,
-                            obscureText: true,
-                            style: const TextStyle(color: AppTheme.textPrimary),
-                            decoration: InputDecoration(
-                              hintText:
-                                  'Enter your ${_selectedProvider.toUpperCase()} API key',
-                              hintStyle: const TextStyle(
-                                  color: AppTheme.textTertiary, fontSize: 11),
-                              filled: true,
-                              fillColor: AppTheme.glassBg,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                                borderSide: const BorderSide(
-                                    color: AppTheme.glassBorder),
+                          if (_isGithubProvider)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: (_isGithubConnecting ||
+                                            _isGenerating ||
+                                            _isCreating)
+                                        ? null
+                                        : (_githubConnected
+                                            ? _disconnectGithubCopilot
+                                            : _connectGithubCopilot),
+                                    style: OutlinedButton.styleFrom(
+                                      side: BorderSide(
+                                        color: _githubConnected
+                                            ? AppTheme.neonGreen
+                                                .withValues(alpha: 0.45)
+                                            : AppTheme.glassBorder,
+                                      ),
+                                      foregroundColor: _githubConnected
+                                          ? AppTheme.neonGreen
+                                          : AppTheme.textPrimary,
+                                    ),
+                                    child: Text(
+                                      _isGithubConnecting
+                                          ? 'Redirecting...'
+                                          : (_githubConnected
+                                              ? 'Connected${_githubLogin != null ? ' (@$_githubLogin)' : ''} • Disconnect'
+                                              : 'Connect GitHub Copilot'),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            )
+                          else
+                            TextField(
+                              controller: _apiKeyController,
+                              obscureText: true,
+                              style:
+                                  const TextStyle(color: AppTheme.textPrimary),
+                              decoration: InputDecoration(
+                                hintText:
+                                    'Enter your ${_selectedProvider.toUpperCase()} API key',
+                                hintStyle: const TextStyle(
+                                    color: AppTheme.textTertiary, fontSize: 11),
+                                filled: true,
+                                fillColor: AppTheme.glassBg,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                  borderSide: const BorderSide(
+                                      color: AppTheme.glassBorder),
+                                ),
                               ),
                             ),
-                          ),
                           const SizedBox(height: 8),
                           Row(
                             children: [
@@ -630,34 +801,36 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
                               },
                             ),
                           ],
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Checkbox(
-                                value: _rememberApiKey,
-                                onChanged: (value) async {
-                                  final remember = value ?? false;
-                                  setState(() {
-                                    _rememberApiKey = remember;
-                                  });
-                                  if (!remember) {
-                                    await _secureStorage.delete(
-                                        key: _apiKeyStorageKey);
-                                  }
-                                },
-                                activeColor: AppTheme.neonCyan,
-                              ),
-                              const Expanded(
-                                child: Text(
-                                  'Remember API key on this device',
-                                  style: TextStyle(
-                                    color: AppTheme.textSecondary,
-                                    fontSize: 11,
+                          if (!_isGithubProvider) ...[
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Checkbox(
+                                  value: _rememberApiKey,
+                                  onChanged: (value) async {
+                                    final remember = value ?? false;
+                                    setState(() {
+                                      _rememberApiKey = remember;
+                                    });
+                                    if (!remember) {
+                                      await _secureStorage.delete(
+                                          key: _apiKeyStorageKey);
+                                    }
+                                  },
+                                  activeColor: AppTheme.neonCyan,
+                                ),
+                                const Expanded(
+                                  child: Text(
+                                    'Remember API key on this device',
+                                    style: TextStyle(
+                                      color: AppTheme.textSecondary,
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
+                          ],
                         ],
                         const SizedBox(height: 10),
                         Wrap(
@@ -704,7 +877,9 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
                         const SizedBox(height: 8),
                         Text(
                           _isByokMode
-                              ? 'BYOK mode: no PCT charge is applied.'
+                              ? (_isGithubProvider
+                                  ? 'GitHub Copilot OAuth mode: no PCT charge is applied.'
+                                  : 'BYOK mode: no PCT charge is applied.')
                               : _isEstimating
                                   ? 'Estimating PCT cost...'
                                   : 'Estimated charge: ${_estimatedPct ?? '-'} PCT${_currentBalance != null ? '  |  Balance: $_currentBalance PCT' : ''}',
@@ -810,6 +985,9 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen> {
             }
           } else {
             _estimatedPct = null;
+            if (_isGithubProvider) {
+              _refreshGithubStatus();
+            }
           }
         });
       },
