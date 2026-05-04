@@ -216,6 +216,10 @@ class WorkflowRepository {
     List<String>? integrations,
     String? category,
     int? topK,
+    String? billingMode,
+    String? provider,
+    String? model,
+    String? apiKey,
   }) async {
     try {
       final response = await _apiService.post(
@@ -227,11 +231,69 @@ class WorkflowRepository {
             'integrations': integrations,
           if (category != null && category.isNotEmpty) 'category': category,
           if (topK != null) 'topK': topK,
+          if (billingMode != null) 'billingMode': billingMode,
+          if (provider != null && provider.isNotEmpty) 'provider': provider,
+          if (model != null && model.isNotEmpty) 'model': model,
+          if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
         },
       );
       return Map<String, dynamic>.from(response.data as Map);
     } catch (e) {
       _logger.e('Error generating AI workflow: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> fetchAiProviderModels({
+    required String provider,
+    String? apiKey,
+  }) async {
+    try {
+      final response = await _apiService.post(
+        '/ai/providers/models',
+        data: {
+          'provider': provider,
+          if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
+        },
+      );
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error fetching AI provider models: $e');
+      rethrow;
+    }
+  }
+
+  Future<String> getGithubAuthorizeUrl({String? returnTo}) async {
+    try {
+      final response = await _apiService.get(
+        '/github-auth/authorize',
+        queryParameters: {
+          if (returnTo != null && returnTo.isNotEmpty) 'returnTo': returnTo,
+        },
+      );
+      final data = response.data as Map<String, dynamic>;
+      return (data['authUrl'] ?? '').toString();
+    } catch (e) {
+      _logger.e('Error getting GitHub authorize URL: $e');
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> getGithubConnectionStatus() async {
+    try {
+      final response = await _apiService.get('/github-auth/status');
+      return Map<String, dynamic>.from(response.data as Map);
+    } catch (e) {
+      _logger.e('Error checking GitHub connection status: $e');
+      rethrow;
+    }
+  }
+
+  Future<void> disconnectGithub() async {
+    try {
+      await _apiService.post('/github-auth/disconnect', data: {});
+    } catch (e) {
+      _logger.e('Error disconnecting GitHub account: $e');
       rethrow;
     }
   }
