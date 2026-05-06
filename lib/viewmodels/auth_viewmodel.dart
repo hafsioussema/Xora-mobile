@@ -31,22 +31,19 @@ class AuthViewModel extends ChangeNotifier {
   Future<void> checkAuthStatus() async {
     _setLoading(true);
     try {
-      // Add a timeout to prevent hanging on slow network/API
-      await Future.any([
-        _repository.isAuthenticated().then((isAuth) async {
-          if (isAuth) {
-            _user = await _repository.getCurrentUser(forceRefresh: true);
-            _isAuthenticated = true;
-          } else {
-            _isAuthenticated = false;
-          }
-        }),
-        Future.delayed(const Duration(seconds: 3)).then((_) {
-          debugPrint("Auth check timed out, proceeding to entry screen");
-        }),
-      ]);
+      final isAuth = await _repository.isAuthenticated();
+      debugPrint('💡 checkAuthStatus: isAuth=$isAuth');
+      if (isAuth) {
+        _user = await _repository.getCurrentUser(forceRefresh: true);
+        debugPrint('💡 checkAuthStatus: getCurrentUser success, user=${_user?.email}');
+        _isAuthenticated = true;
+      } else {
+        _isAuthenticated = false;
+      }
       _clearError();
-    } catch (e) {
+    } catch (e, stackTrace) {
+      debugPrint('🚨 checkAuthStatus Error: $e');
+      debugPrint('🚨 checkAuthStatus StackTrace: $stackTrace');
       _setError(e.toString());
       _isAuthenticated = false;
     } finally {
@@ -142,52 +139,7 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  // ========== WEB3 AUTHENTICATION ==========
-
-  /// Se connecter avec un wallet Web3 (SIWE)
-  Future<void> loginWithWallet(BuildContext context) async {
-    _setLoading(true);
-    try {
-      _user = await _repository.loginWithWallet(context);
-      _isAuthenticated = true;
-      _clearError();
-    } catch (e) {
-      _setError('Erreur de connexion Web3: ${e.toString()}');
-      _isAuthenticated = false;
-    } finally {
-      _setLoading(false);
-    }
-  }
-
-  /// Déconnecter le wallet Web3
-  Future<void> disconnectWallet() async {
-    try {
-      await _repository.disconnectWallet();
-    } catch (e) {
-      _setError('Erreur lors de la déconnexion du wallet: ${e.toString()}');
-    }
-  }
-
-  /// Vérifier si un wallet est connecté
-  bool get isWalletConnected => _repository.isWalletConnected;
-
-  /// Obtenir l'adresse du wallet connecté
-  String? get connectedWalletAddress => _repository.connectedWalletAddress;
-
-  // ========== WALLET LINKING (FLOW A) ==========
-
-  /// Lier un wallet au compte utilisateur déjà connecté
-  Future<void> linkWalletToAccount(BuildContext context) async {
-    _setLoading(true);
-    try {
-      _user = await _repository.linkWalletToAccount(context);
-      _clearError();
-    } catch (e) {
-      _setError('Erreur lors de la liaison du wallet: ${e.toString()}');
-    } finally {
-      _setLoading(false);
-    }
-  }
+  // ========== WALLET ==========
 
   /// Délier le wallet du compte
   Future<void> unlinkWallet() async {

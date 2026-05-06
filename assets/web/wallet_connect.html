@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #0a0a1a;
+      color: #fff;
+      font-family: 'Inter', system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 400px; width: 100%; text-align: center; }
+    .logo { font-size: 28px; font-weight: 800; margin-bottom: 8px; }
+    .logo span { color: #00f0ff; }
+    .subtitle { color: #888; font-size: 14px; margin-bottom: 32px; }
+    .connect-btn {
+      background: linear-gradient(135deg, #00f0ff, #8b5cf6);
+      color: #000;
+      border: none;
+      padding: 16px 32px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .connect-btn:hover { transform: scale(1.02); box-shadow: 0 0 30px rgba(0,240,255,0.3); }
+    .connect-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .status { margin-top: 20px; font-size: 13px; color: #888; }
+    .status.connected { color: #00f0ff; }
+    .status.error { color: #ff4466; }
+    .spinner {
+      display: inline-block; width: 20px; height: 20px;
+      border: 2px solid rgba(0,240,255,0.3);
+      border-top-color: #00f0ff;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .wallet-info {
+      margin-top: 24px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(0,240,255,0.2);
+      border-radius: 12px;
+      padding: 16px;
+      display: none;
+    }
+    .wallet-info.show { display: block; }
+    .wallet-label { font-size: 10px; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+    .wallet-id { font-size: 16px; color: #00f0ff; font-family: monospace; margin-top: 4px; word-break: break-all; }
+    .network-badge {
+      display: inline-block;
+      background: rgba(139,92,246,0.15);
+      border: 1px solid rgba(139,92,246,0.3);
+      color: #8b5cf6;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      margin-top: 8px;
+    }
+    .close-btn {
+      margin-top: 24px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.1);
+      color: #888;
+      padding: 12px 24px;
+      border-radius: 10px;
+      font-size: 14px;
+      cursor: pointer;
+      width: 100%;
+    }
+    .close-btn:hover { border-color: rgba(255,255,255,0.3); color: #fff; }
+    .manual-connect {
+      margin-top: 24px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(0,240,255,0.15);
+      border-radius: 12px;
+      padding: 20px;
+      display: none;
+      text-align: left;
+    }
+    .manual-connect.show { display: block; }
+    .manual-connect h3 {
+      font-size: 14px;
+      color: #00f0ff;
+      margin-bottom: 12px;
+      text-align: center;
+    }
+    .manual-connect ol {
+      color: #aaa;
+      font-size: 13px;
+      padding-left: 20px;
+      margin-bottom: 16px;
+    }
+    .manual-connect ol li { margin-bottom: 8px; }
+    .pairing-box {
+      background: rgba(0,0,0,0.4);
+      border: 1px solid rgba(0,240,255,0.2);
+      border-radius: 8px;
+      padding: 12px;
+      margin: 12px 0;
+      word-break: break-all;
+      font-family: monospace;
+      font-size: 11px;
+      color: #00f0ff;
+    }
+    .action-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .action-row button {
+      flex: 1;
+      padding: 12px;
+      border-radius: 10px;
+      border: none;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .copy-btn {
+      background: rgba(255,255,255,0.08);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+    .open-btn {
+      background: linear-gradient(135deg, #00f0ff, #8b5cf6);
+      color: #000;
+    }
+    .copied-toast {
+      position: fixed;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #00f0ff;
+      color: #000;
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+    }
+    .copied-toast.show { opacity: 1; }
+    .purchase-section {
+      margin-top: 24px;
+      background: rgba(0,240,255,0.03);
+      border: 1px solid rgba(0,240,255,0.15);
+      border-radius: 12px;
+      padding: 20px;
+      display: none;
+      text-align: center;
+    }
+    .purchase-section.show { display: block; }
+    .purchase-section h3 { font-size: 16px; color: #00f0ff; margin-bottom: 12px; }
+    .purchase-amount { font-size: 28px; font-weight: 800; color: #fff; margin: 8px 0; }
+    .purchase-detail { font-size: 13px; color: #888; margin: 4px 0; }
+    .purchase-btn {
+      margin-top: 16px;
+      background: linear-gradient(135deg, #00ff88, #00cc66);
+      color: #000;
+      border: none;
+      padding: 14px 28px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+    }
+    .purchase-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="logo">X<span>ora</span></div>
+    <div class="subtitle">Connect your Hedera wallet</div>
+    <button class="connect-btn" id="connectBtn" onclick="connectWallet()">
+      Connect HashPack Wallet
+    </button>
+    <div class="status" id="status"></div>
+
+    <!-- Manual fallback for mobile WebView -->
+    <div class="manual-connect" id="manualConnect">
+      <h3>Manual Connection</h3>
+      <ol>
+        <li>Make sure <strong>HashPack</strong> is installed on your phone.</li>
+        <li>Open HashPack and tap the <strong>scan / pair</strong> icon.</li>
+        <li>Paste the pairing string below, or tap <strong>Open HashPack</strong>.</li>
+      </ol>
+      <div class="pairing-box" id="pairingBox">—</div>
+      <div class="action-row">
+        <button class="copy-btn" id="copyBtn" onclick="copyPairing()">Copy String</button>
+        <button class="open-btn" id="openHashpackBtn" onclick="openHashPack()">Open HashPack</button>
+      </div>
+    </div>
+
+    <div class="wallet-info" id="walletInfo">
+      <div class="wallet-label">Connected Account</div>
+      <div class="wallet-id" id="accountId"></div>
+      <div class="network-badge" id="networkBadge">TESTNET</div>
+    </div>
+    <button class="close-btn" id="closeBtn" onclick="closeView()" style="display:none;">
+      Return to App
+    </button>
+  </div>
+  <div class="copied-toast" id="copiedToast">Copied!</div>
+
+  <!-- Purchase section (shown when WebView is opened in purchase mode) -->
+  <div class="purchase-section" id="purchaseSection">
+    <h3>💰 Confirm HBAR Purchase</h3>
+    <div class="purchase-detail">You are sending</div>
+    <div class="purchase-amount" id="purchaseAmount">0 HBAR</div>
+    <div class="purchase-detail">to treasury <span id="purchaseTreasury" style="color:#00f0ff;font-family:monospace;"></span></div>
+    <div class="purchase-detail" style="margin-top:8px;">You will receive <strong id="purchasePctt" style="color:#00ff88;"></strong></div>
+    <button class="purchase-btn" id="purchaseBtn" onclick="executePurchase()">Confirm &amp; Sign in HashPack</button>
+    <div class="status" id="purchaseStatus" style="margin-top:12px;"></div>
+  </div>
+
+  <script>
+    const PROJECT_ID = '748c69be564404cb925205b7ec8ad85c';
+    let hashConnect = null;
+    let isConnected = false;
+    let libsLoaded = false;
+    let HashConnect = null;
+    let LedgerId = null;
+    let pendingPurchase = null;
+
+    function setStatus(msg, type) {
+      const el = document.getElementById('status');
+      el.innerHTML = msg;
+      el.className = 'status ' + (type || '');
+    }
+
+    function notifyFlutter(accountId, network) {
+      if (window.FlutterChannel) {
+        window.FlutterChannel.postMessage(JSON.stringify({
+          type: 'wallet_connected',
+          accountId: accountId,
+          network: network || 'testnet'
+        }));
+      }
+    }
+
+    function notifyError(message) {
+      if (window.FlutterChannel) {
+        window.FlutterChannel.postMessage(JSON.stringify({
+          type: 'error',
+          message: message
+        }));
+      }
+    }
+
+    function onWalletConnected(accountId) {
+      isConnected = true;
+      console.log('Wallet connected:', accountId);
+
+      const btn = document.getElementById('connectBtn');
+      btn.style.display = 'none';
+
+      document.getElementById('accountId').textContent = accountId;
+      document.getElementById('walletInfo').classList.add('show');
+      document.getElementById('closeBtn').style.display = 'block';
+
+      // Enable purchase button if in purchase mode
+      const purchaseBtn = document.getElementById('purchaseBtn');
+      if (purchaseBtn && pendingPurchase) {
+        purchaseBtn.disabled = false;
+        document.getElementById('purchaseStatus').textContent = 'Wallet connected! Tap to confirm.';
+      }
+
+      setStatus('Wallet connected successfully!', 'connected');
+      notifyFlutter(accountId, 'testnet');
+    }
+
+    // Minimal LedgerId shim that mimics @hashgraph/sdk LedgerId for HashConnect v3
+    class MinimalLedgerId {
+      constructor(data) {
+        if (data instanceof MinimalLedgerId) {
+          this._ledgerId = data._ledgerId;
+        } else if (typeof data === 'string') {
+          this._ledgerId = new TextEncoder().encode(data);
+        } else {
+          this._ledgerId = new Uint8Array(data);
+        }
+      }
+      toString() {
+        return new TextDecoder().decode(this._ledgerId);
+      }
+      toBytes() {
+        return this._ledgerId;
+      }
+      equals(other) {
+        if (!(other instanceof MinimalLedgerId)) return false;
+        if (this._ledgerId.length !== other._ledgerId.length) return false;
+        return this._ledgerId.every((v, i) => v === other._ledgerId[i]);
+      }
+      static get MAINNET() { return new MinimalLedgerId([0]); }
+      static get TESTNET() { return new MinimalLedgerId([1]); }
+      static get PREVIEWNET() { return new MinimalLedgerId([2]); }
+    }
+
+    // Define closeView immediately so the button never throws
+    window.closeView = function() {
+      if (window.FlutterChannel) {
+        window.FlutterChannel.postMessage(JSON.stringify({
+          type: 'close',
+          accountId: null
+        }));
+      }
+    };
+
+    async function tryLoadLibrary(url, exportName, timeoutMs = 15000) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Timeout loading ' + url)), timeoutMs);
+        import(url)
+          .then(mod => {
+            clearTimeout(timer);
+            if (exportName) {
+              resolve(mod[exportName]);
+            } else {
+              resolve(mod);
+            }
+          })
+          .catch(err => {
+            clearTimeout(timer);
+            reject(err);
+          });
+      });
+    }
+
+    let currentPairingString = null;
+    let currentTopic = null;
+
+    function showManualConnect(pairingString, topic) {
+      currentPairingString = pairingString;
+      currentTopic = topic;
+      document.getElementById('pairingBox').textContent = pairingString || '—';
+      document.getElementById('manualConnect').classList.add('show');
+      setStatus('HashPack not detected automatically.<br>Use the options below to connect.', '');
+    }
+
+    window.copyPairing = function() {
+      if (!currentPairingString) return;
+      navigator.clipboard.writeText(currentPairingString).then(() => {
+        const toast = document.getElementById('copiedToast');
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 1500);
+      }).catch(() => {
+        // Fallback: select text manually
+        const box = document.getElementById('pairingBox');
+        const range = document.createRange();
+        range.selectNode(box);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+      });
+    };
+
+    window.openHashPack = function() {
+      if (!currentPairingString) return;
+      // Try the HashPack deep-link format
+      const hashpackUrl = 'hashpack://#/?data=' + encodeURIComponent(currentPairingString);
+      window.location.href = hashpackUrl;
+    };
+
+    // Define connectWallet immediately so the button is never undefined
+    window.connectWallet = async function() {
+      const btn = document.getElementById('connectBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Initializing...';
+      setStatus('<span class="spinner"></span> Loading wallet libraries...', '');
+
+      try {
+        // Lazy-load libraries on first click so static import errors don't break the page
+        if (!libsLoaded) {
+          setStatus('<span class="spinner"></span> Fetching HashConnect...', '');
+
+          // Load HashConnect first
+          try {
+            HashConnect = await tryLoadLibrary('https://esm.sh/hashconnect@3.0.14', 'HashConnect', 20000);
+            console.log('HashConnect loaded successfully');
+          } catch (hcErr) {
+            console.error('Failed to load HashConnect:', hcErr);
+            throw new Error('Could not load wallet connector. Check your internet connection.');
+          }
+
+          // Try to load LedgerId from @hashgraph/sdk — fall back to shim on failure
+          setStatus('<span class="spinner"></span> Fetching Hedera SDK...', '');
+          try {
+            LedgerId = await tryLoadLibrary('https://esm.sh/@hashgraph/sdk', 'LedgerId', 20000);
+            console.log('LedgerId loaded from @hashgraph/sdk');
+          } catch (sdkErr1) {
+            console.warn('esm.sh/@hashgraph/sdk failed, trying jsdelivr...', sdkErr1);
+            try {
+              LedgerId = await tryLoadLibrary('https://cdn.jsdelivr.net/npm/@hashgraph/sdk@2.49.0/+esm', 'LedgerId', 20000);
+              console.log('LedgerId loaded from jsdelivr');
+            } catch (sdkErr2) {
+              console.warn('jsdelivr failed too, using built-in LedgerId shim', sdkErr2);
+              LedgerId = MinimalLedgerId;
+            }
+          }
+
+          libsLoaded = true;
+          console.log('Libraries ready — HashConnect:', !!HashConnect, 'LedgerId:', !!LedgerId);
+        }
+
+        if (!HashConnect || !LedgerId) {
+          throw new Error('Wallet libraries failed to load. Please check your internet connection.');
+        }
+
+        const metadata = {
+          name: 'Xora',
+          description: 'AI-Powered Smart Contract Platform on Hedera',
+          icons: ['https://promptchain.app/logo.png'],
+          url: window.location.origin
+        };
+
+        hashConnect = new HashConnect(
+          LedgerId.TESTNET,
+          PROJECT_ID,
+          metadata,
+          true
+        );
+
+        // Listen for pairing events BEFORE init
+        hashConnect.pairingEvent.on((data) => {
+          console.log('Pairing event:', data);
+          if (data && data.accountIds && data.accountIds.length > 0) {
+            const accountId = data.accountIds[0].toString();
+            onWalletConnected(accountId);
+          }
+        });
+
+        hashConnect.disconnectionEvent.on(() => {
+          console.log('Disconnection event');
+          isConnected = false;
+          document.getElementById('walletInfo').classList.remove('show');
+          document.getElementById('connectBtn').style.display = 'block';
+          document.getElementById('closeBtn').style.display = 'none';
+          setStatus('Wallet disconnected', 'error');
+        });
+
+        setStatus('<span class="spinner"></span> Initializing HashConnect...', '');
+        await hashConnect.init();
+        console.log('HashConnect initialized');
+
+        // Check if already connected from a previous session
+        if (hashConnect.connectedAccountIds && hashConnect.connectedAccountIds.length > 0) {
+          const accountId = hashConnect.connectedAccountIds[0].toString();
+          onWalletConnected(accountId);
+          return;
+        }
+
+        // Extract pairing string from hashConnect instance (init() returns undefined in v3)
+        let pairingString = hashConnect.pairingString || null;
+        let topic = hashConnect.topic || null;
+
+        // Fallback: try to get from connectionData if available
+        if (!pairingString && hashConnect.connectionData) {
+          pairingString = hashConnect.connectionData.pairingString || null;
+          topic = hashConnect.connectionData.topic || null;
+        }
+
+        console.log('Extracted pairingString:', pairingString ? 'yes' : 'no', 'topic:', topic);
+
+        // On mobile WebView, the built-in modal can't detect installed wallets.
+        // Skip it entirely and show the manual connection UI.
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+        if (isMobile && pairingString) {
+          console.log('Mobile detected — showing manual connection UI');
+          showManualConnect(pairingString, topic);
+          return;
+        }
+
+        // Desktop / non-mobile: try the modal
+        setStatus('<span class="spinner"></span> Opening pairing modal...', '');
+        try {
+          await hashConnect.openPairingModal();
+          setStatus('Approve the connection in your HashPack wallet', '');
+        } catch (modalErr) {
+          console.warn('openPairingModal error:', modalErr);
+          if (pairingString) {
+            showManualConnect(pairingString, topic);
+          } else {
+            setStatus('Waiting for wallet approval...', '');
+          }
+        }
+
+      } catch (err) {
+        console.error('HashConnect error:', err);
+        setStatus('Error: ' + (err.message || err), 'error');
+        btn.disabled = false;
+        btn.innerHTML = 'Retry Connection';
+        notifyError(err.message || 'HashConnect initialization failed');
+      }
+    };
+
+    // ─── Purchase Mode ─────────────────────────────────────
+    // Flutter calls this via runJavaScript to set up a purchase transaction
+
+    window.setupPurchase = function(amountHbar, treasuryAccountId, pcttAmount) {
+      pendingPurchase = { amountHbar, treasuryAccountId, pcttAmount };
+      document.getElementById('purchaseAmount').textContent = amountHbar + ' HBAR';
+      document.getElementById('purchaseTreasury').textContent = treasuryAccountId;
+      document.getElementById('purchasePctt').textContent = pcttAmount + ' PCTT';
+      document.getElementById('purchaseSection').classList.add('show');
+
+      // If already connected, show purchase immediately
+      if (isConnected) {
+        document.getElementById('purchaseBtn').disabled = false;
+      } else {
+        document.getElementById('purchaseBtn').disabled = true;
+        document.getElementById('purchaseStatus').textContent = 'Connect wallet first, then confirm purchase.';
+      }
+    };
+
+    window.executePurchase = async function() {
+      if (!pendingPurchase) return;
+      if (!hashConnect || !isConnected) {
+        document.getElementById('purchaseStatus').innerHTML = '<span style="color:#ff4466;">Wallet not connected. Please connect first.</span>';
+        return;
+      }
+
+      const btn = document.getElementById('purchaseBtn');
+      btn.disabled = true;
+      btn.textContent = 'Signing transaction...';
+      document.getElementById('purchaseStatus').innerHTML = '<span class="spinner"></span> Building transaction...';
+
+      try {
+        const { amountHbar, treasuryAccountId } = pendingPurchase;
+
+        // Load @hashgraph/sdk for TransferTransaction
+        document.getElementById('purchaseStatus').innerHTML = '<span class="spinner"></span> Loading Hedera SDK...';
+        const sdk = await import('https://esm.sh/@hashgraph/sdk');
+        const { AccountId, TransferTransaction, Hbar, TransactionId } = sdk;
+
+        // Get the connected account ID
+        const connectedAccountId = hashConnect.connectedAccountIds[0].toString();
+        const senderAccountId = AccountId.fromString(connectedAccountId);
+        const receiverAccountId = AccountId.fromString(treasuryAccountId);
+
+        // Build transfer transaction
+        document.getElementById('purchaseStatus').innerHTML = '<span class="spinner"></span> Building HBAR transfer...';
+        const txId = TransactionId.generate(senderAccountId);
+        const transaction = new TransferTransaction()
+          .setTransactionId(txId)
+          .setNodeAccountIds([AccountId.fromString('0.0.3')])
+          .addHbarTransfer(senderAccountId, new Hbar(-amountHbar))
+          .addHbarTransfer(receiverAccountId, new Hbar(amountHbar))
+          .freeze();
+
+        // Sign via HashConnect v3 — sends directly to HashPack for approval
+        document.getElementById('purchaseStatus').innerHTML = `
+          <div style="margin-bottom:8px; color:#00f0ff;"><span class="spinner"></span> Waiting for approval in HashPack...</div>
+          <button onclick="window.location.href='hashpack://'" style="background:rgba(0,240,255,0.1); border:1px solid #00f0ff; color:#00f0ff; padding:8px 16px; border-radius:8px; font-size:14px; cursor:pointer; margin-top:4px;">Open HashPack Manually</button>
+        `;
+
+        // Auto-launch HashPack to reduce friction
+        setTimeout(() => {
+          window.location.href = 'hashpack://';
+        }, 400);
+
+        let response;
+        try {
+          // HashConnect v3 API: sendTransaction(accountId, transaction)
+          response = await hashConnect.sendTransaction(senderAccountId, transaction);
+        } catch (sendErr) {
+          console.warn('hashConnect.sendTransaction failed:', sendErr);
+          // Fallback: try with string accountId
+          try {
+            response = await hashConnect.sendTransaction(connectedAccountId, transaction);
+          } catch (sendErr2) {
+            console.warn('hashConnect.sendTransaction (string) failed:', sendErr2);
+            // Last fallback: try executeTransaction if available
+            if (typeof hashConnect.executeTransaction === 'function') {
+              response = await hashConnect.executeTransaction(txId, senderAccountId, transaction);
+            } else {
+              throw sendErr;
+            }
+          }
+        }
+
+        // Check success
+        const txSuccess =
+          response?.receipt?.status?.toString() === 'SUCCESS' ||
+          response?.success ||
+          (response && !response.error);
+
+        if (!txSuccess) {
+          throw new Error(response?.error || 'Transaction rejected in HashPack');
+        }
+
+        const hbarTxId = response?.transactionId?.toString() || txId.toString();
+        console.log('HBAR transfer successful! txId:', hbarTxId);
+
+        document.getElementById('purchaseStatus').innerHTML = '<span style="color:#00ff88;">✓ Transaction signed successfully!</span>';
+
+        // Notify Flutter of the successful transaction
+        if (window.FlutterChannel) {
+          window.FlutterChannel.postMessage(JSON.stringify({
+            type: 'transaction_success',
+            txId: hbarTxId,
+            amountHbar: amountHbar,
+            userAccountId: connectedAccountId,
+            treasuryAccountId: treasuryAccountId
+          }));
+        }
+
+      } catch (err) {
+        console.error('Purchase transaction failed:', err);
+        document.getElementById('purchaseStatus').innerHTML =
+          '<span style="color:#ff4466;">Error: ' + (err.message || err) + '</span>';
+        btn.disabled = false;
+        btn.textContent = 'Retry Purchase';
+
+        if (window.FlutterChannel) {
+          window.FlutterChannel.postMessage(JSON.stringify({
+            type: 'transaction_error',
+            error: err.message || 'Transaction failed'
+          }));
+        }
+      }
+    };
+  </script>
+</body>
+</html>

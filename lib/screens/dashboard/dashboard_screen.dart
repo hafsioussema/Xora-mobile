@@ -48,8 +48,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _loadBalance() async {
-    final balance = await _api.getMyPctBalance();
-    if (mounted) setState(() => _pctBalance = balance);
+    try {
+      final balance = await _api.getMyPctBalance();
+      if (mounted) setState(() => _pctBalance = balance);
+    } catch (e) {
+      debugPrint('Failed to load PCTT balance: $e');
+      if (mounted) setState(() => _pctBalance = 0);
+    }
+  }
+
+  void _handlePurchaseComplete(int creditedAmount) {
+    if (mounted) {
+      setState(() {
+        _pctBalance += creditedAmount;
+      });
+    }
+    // Delay background load to eventually sync with mirror node after it indexes
+    Future.delayed(const Duration(seconds: 10), () {
+      if (mounted) _loadBalance();
+    });
   }
 
   final List<Map<String, dynamic>> _allActions = [
@@ -194,7 +211,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildStatsRow() {
     final stats = [
       {'label': 'AI AGENTS', 'value': '13', 'color': AppTheme.neonCyan},
-      {'label': 'PCT BALANCE', 'value': _pctBalance.toString(), 'color': AppTheme.neonGreen},
+      {'label': 'PCTT BALANCE', 'value': _pctBalance.toString(), 'color': AppTheme.neonGreen},
       {'label': 'CHAINS', 'value': '5+', 'color': AppTheme.neonPurple},
     ];
 
@@ -345,7 +362,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               onTap: () => BuyCoinsSheet.show(
                 context,
                 currentBalance: _pctBalance,
-                onPurchaseComplete: _loadBalance,
+                onPurchaseComplete: _handlePurchaseComplete,
               ),
             ),
             const SizedBox(width: 8),

@@ -525,7 +525,7 @@ class _ScreenshotSketchWorkflowScreenState
         await BuyCoinsSheet.show(
           context,
           currentBalance: _currentBalance ?? 0,
-          onPurchaseComplete: _estimate,
+          onPurchaseComplete: (amount) => _estimate(),
         );
         return;
       }

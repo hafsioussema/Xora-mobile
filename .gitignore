@@ -61,3 +61,11 @@ coverage/
 
 # Firebase (optional — only ignore if using FlutterFire CLI generated file)
 firebase.json
+
+# Webview Build Assets
+**/node_modules/
+**package-lock.json
+
+# Temp files
+flutter_01.png
+test.txt

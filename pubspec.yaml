@@ -30,10 +30,9 @@ dependencies:
   # Authentication & JWT
   jwt_decoder: ^2.0.1
 
-  # Web3 & Blockchain (reown_appkit replaces discontinued web3modal_flutter)
-  reown_appkit: ^1.8.0
-  web3dart: ^3.0.2
 
+  # Web3 & Blockchain (HashConnect via WebView for Hedera wallet)
+  # reown_appkit removed — wallet connection uses WebView + HashConnect JS SDK
   # UI Components
   cupertino_icons: ^1.0.8
   flutter_svg: ^2.0.0
@@ -86,4 +85,5 @@ flutter:
 
     - assets/images/
     - assets/models/
+    - assets/web/
     - .env

@@ -3,8 +3,12 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/widgets/animated_background.dart';
+import 'package:promptchain_mobile/widgets/link_wallet_button.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 import 'package:promptchain_mobile/models/nft_model.dart';
+import 'package:promptchain_mobile/viewmodels/auth_viewmodel.dart';
+import 'package:promptchain_mobile/screens/wallet/wallet_webview_screen.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class NFTDetailScreen extends StatefulWidget {
@@ -54,6 +58,40 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
     }
   }
 
+  Future<bool> _ensureWalletConnected() async {
+    final authVM = context.read<AuthViewModel>();
+
+    if (authVM.user?.walletAddress != null) {
+      return true;
+    }
+
+    // Open WebView wallet connection
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => const WalletWebViewScreen(),
+      ),
+    );
+
+    if (!mounted) {
+      return false;
+    }
+
+    if (result == true) {
+      // Refresh user data after wallet linking
+      await authVM.checkAuthStatus();
+      if (authVM.user?.walletAddress != null) {
+        return true;
+      }
+    }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Please connect your Hedera wallet first.'),
+      ),
+    );
+    return false;
+  }
+
   Future<void> _refreshNFT() async {
     try {
       final updatedNft = await _apiService.getNFTById(_nft.id);
@@ -94,10 +132,14 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
   }
 
   Future<void> _mintOnHedera() async {
+    if (!await _ensureWalletConnected()) {
+      return;
+    }
+
     const cost = 25;
     if (_userCredits < cost) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Insufficient PCT. Need $cost PCT to mint.')),
+        SnackBar(content: Text('Insufficient PCTT. Need $cost PCTT to mint.')),
       );
       return;
     }
@@ -136,10 +178,14 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
   }
 
   Future<void> _mintOnEvm() async {
+    if (!await _ensureWalletConnected()) {
+      return;
+    }
+
     const cost = 25;
     if (_userCredits < cost) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Insufficient PCT. Need $cost PCT to mint.')),
+        SnackBar(content: Text('Insufficient PCTT. Need $cost PCTT to mint.')),
       );
       return;
     }
@@ -178,10 +224,14 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
   }
 
   Future<void> _mintOnSolana() async {
+    if (!await _ensureWalletConnected()) {
+      return;
+    }
+
     const cost = 25;
     if (_userCredits < cost) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Insufficient PCT. Need $cost PCT to mint.')),
+        SnackBar(content: Text('Insufficient PCTT. Need $cost PCTT to mint.')),
       );
       return;
     }
@@ -246,7 +296,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
           onPressed: () => Navigator.pop(context, true),
         ),
         actions: [
-          // PCT Balance
+          // PCTT Balance
           Container(
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -268,7 +318,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '$_userCredits PCT',
+                  '$_userCredits PCTT',
                   style: GoogleFonts.jetBrainsMono(
                     color: AppTheme.neonGreen,
                     fontSize: 11,
@@ -511,6 +561,25 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                             const SizedBox(height: 24),
 
                             // Minting Section
+                            Text(
+                              'WEB3 CONNECTION',
+                              style: GoogleFonts.jetBrainsMono(
+                                color: AppTheme.textTertiary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            LinkWalletButton(
+                              onSuccess: () {
+                                _loadUserData();
+                                if (mounted) {
+                                  setState(() {});
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 24),
+
                             if (!_nft.isMinted) ...[
                               Text(
                                 'MINT ON BLOCKCHAIN',
@@ -523,7 +592,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                               const SizedBox(height: 12),
                               _buildMintButton(
                                 'Mint on Hedera',
-                                '25 PCT',
+                                '25 PCTT',
                                 AppTheme.neonGreen,
                                 LucideIcons.hexagon,
                                 _nft.isDeployed ? null : _mintOnHedera,
@@ -531,7 +600,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                               const SizedBox(height: 8),
                               _buildMintButton(
                                 'Mint on EVM',
-                                '25 PCT',
+                                '25 PCTT',
                                 Colors.blue,
                                 LucideIcons.wallet,
                                 _nft.web3Minted ? null : _mintOnEvm,
@@ -539,7 +608,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                               const SizedBox(height: 8),
                               _buildMintButton(
                                 'Mint on Solana',
-                                '25 PCT',
+                                '25 PCTT',
                                 AppTheme.neonPurple,
                                 LucideIcons.zap,
                                 _nft.solanaMinted ? null : _mintOnSolana,

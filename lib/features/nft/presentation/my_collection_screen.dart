@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/widgets/animated_background.dart';
+import 'package:promptchain_mobile/widgets/link_wallet_button.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 import 'package:promptchain_mobile/models/nft_model.dart';
 import 'nft_detail_screen.dart';
@@ -127,7 +128,7 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
           ),
         ),
         actions: [
-          // PCT Balance Badge
+          // PCTT Balance Badge
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             margin: const EdgeInsets.only(right: 8),
@@ -149,7 +150,7 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '$_userCredits PCT',
+                  '$_userCredits PCTT',
                   style: GoogleFonts.jetBrainsMono(
                     color: AppTheme.neonGreen,
                     fontSize: 11,
@@ -234,6 +235,37 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+
+              // Wallet Connection
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.cardSurface.withOpacity(0.5),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppTheme.glassBorder),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'WEB3 CONNECTION',
+                        style: GoogleFonts.jetBrainsMono(
+                          color: AppTheme.textTertiary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.5,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      LinkWalletButton(onSuccess: _loadData),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
               // Filters
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,

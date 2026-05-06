@@ -1,4 +1,4 @@
-﻿/// Service API pour communiquer avec le backend
+/// Service API pour communiquer avec le backend
 /// Centralise toutes les requêtes HTTP
 
 import 'dart:convert';
@@ -79,9 +79,48 @@ class ApiService {
             }
           }
 
-          // GÃ©rer les erreurs 401 (Unauthorized)
-          if (error.response?.statusCode == 401) {
-            return handler.next(error);
+          // Gérer les erreurs 401 (Unauthorized)
+          if (error.response?.statusCode == 401 && 
+              error.requestOptions.path != '/auth/login' && 
+              error.requestOptions.path != '/auth/refresh') {
+            final refreshToken = await _storageService?.getRefreshToken();
+            if (refreshToken != null) {
+              try {
+                _logger.i('Attempting to refresh token...');
+                // Create a temporary Dio instance to avoid interceptor loops
+                final refreshDio = Dio(BaseOptions(baseUrl: baseUrl));
+                final refreshResponse = await refreshDio.post(
+                  '/auth/refresh',
+                  data: {'refresh_token': refreshToken},
+                );
+                
+                if (refreshResponse.statusCode == 200 || refreshResponse.statusCode == 201) {
+                  final newAccessToken = refreshResponse.data['access_token'];
+                  final newRefreshToken = refreshResponse.data['refresh_token'] ?? refreshToken;
+                  await _storageService?.saveTokens(newAccessToken, newRefreshToken);
+                  
+                  // Retry the original request
+                  final opts = Options(
+                    method: error.requestOptions.method,
+                    headers: {
+                      ...error.requestOptions.headers,
+                      'Authorization': 'Bearer $newAccessToken',
+                    },
+                  );
+                  final cloneReq = await _dio.request(
+                    error.requestOptions.path,
+                    options: opts,
+                    data: error.requestOptions.data,
+                    queryParameters: error.requestOptions.queryParameters,
+                  );
+                  return handler.resolve(cloneReq);
+                }
+              } catch (e) {
+                _logger.e('Failed to refresh token: $e');
+                // Refresh token expired or invalid, clear everything
+                await _storageService?.clearTokens();
+              }
+            }
           }
           return handler.next(error);
         },
@@ -382,14 +421,38 @@ class ApiService {
     }
   }
 
-  /// Get current user's PCT balance
+  /// Get current user's PCTT balance (on-chain)
   Future<int> getMyPctBalance() async {
     try {
-      final response = await _dio.get('/users/me/pct-balance');
-      return response.data as int;
+      // 1. Fetch user profile to get the linked wallet address
+      final profileRes = await _dio.get('/users/me');
+      final data = profileRes.data;
+
+      if (data == null || data['walletAddress'] == null || (data['walletAddress'] as String).isEmpty) {
+        // Fallback to legacy balance if no wallet is linked
+        if (data != null) {
+          final legacyBalance = data['pcttBalance'] ?? data['pctBalance'] ?? data['credits'] ?? 0;
+          if (legacyBalance is int) return legacyBalance;
+          if (legacyBalance is num) return legacyBalance.toInt();
+        }
+        return 0;
+      }
+
+      final accountId = data['walletAddress'] as String;
+
+      // 2. Fetch the on-chain balance for that account
+      final balanceRes = await _dio.get('/exchange/balance/$accountId');
+      final balanceData = balanceRes.data;
+      
+      if (balanceData != null && balanceData['pcttBalance'] != null) {
+        final balance = balanceData['pcttBalance'];
+        if (balance is int) return balance;
+        if (balance is num) return balance.toInt();
+      }
+      return 0;
     } on DioException catch (e) {
-      _logger.e('Get PCT balance error: ${e.message}');
-      throw _handleError(e);
+      _logger.e('Get PCTT balance error: ${e.message}');
+      return 0;
     }
   }
 
@@ -450,6 +513,20 @@ class ApiService {
       return response.data;
     } on DioException catch (e) {
       _logger.e('Verify wallet link error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Link a Hedera accountId (from HashPack) to the authenticated user
+  Future<Map<String, dynamic>> linkHederaWallet(String accountId) async {
+    try {
+      final response = await _dio.post(
+        '/users/link-hedera-wallet',
+        data: {'accountId': accountId},
+      );
+      return response.data;
+    } on DioException catch (e) {
+      _logger.e('Link Hedera wallet error: ${e.message}');
       throw _handleError(e);
     }
   }
@@ -1247,6 +1324,41 @@ class ApiService {
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
       _logger.e('Treasury info error: ${e.message}');
+      return null;
+    }
+  }
+
+  // ========== EXCHANGE (HBAR ↔ PCTT) ==========
+
+  /// Confirm HBAR→PCTT buy after user signed the HBAR transfer in HashPack
+  Future<Map<String, dynamic>> confirmBuy({
+    required String hbarTxId,
+    required double amountHbar,
+    required String userAccountId,
+  }) async {
+    try {
+      final response = await _dio.post(
+        '/exchange/confirm-buy',
+        data: {
+          'hbarTxId': hbarTxId,
+          'amountHbar': amountHbar,
+          'userAccountId': userAccountId,
+        },
+      );
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Confirm buy error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Get current exchange rate (HBAR→PCTT)
+  Future<Map<String, dynamic>?> getExchangeRate() async {
+    try {
+      final response = await _dio.get('/exchange/rate');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Exchange rate error: ${e.message}');
       return null;
     }
   }

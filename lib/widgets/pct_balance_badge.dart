@@ -1,6 +1,6 @@
-/// PCT Balance Badge Widget
-/// Displays the user's PCT token balance with a neon green accent
-/// Mirrors the web's TopBar PCT badge
+/// PCTT Balance Badge Widget
+/// Displays the user's PCTT token balance with a neon green accent
+/// Mirrors the web's TopBar PCTT badge
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -40,7 +40,7 @@ class PctBalanceBadge extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Text(
-              '${_formatBalance(balance)} PCT',
+              '${_formatBalance(balance)} PCTT',
               style: GoogleFonts.jetBrainsMono(
                 color: AppTheme.neonGreen,
                 fontSize: 12,

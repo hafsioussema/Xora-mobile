@@ -1,22 +1,24 @@
 /// Buy Coins Modal — Bottom Sheet
-/// Allows user to purchase PCT tokens with HBAR via wallet approval
-/// Mirrors web's BuyCoinsModal exactly:
-///   1. Fetch treasury account from backend
-///   2. Build HBAR transfer transaction
-///   3. User approves in HashPack/wallet via WalletConnect
-///   4. On success, backend credits PCT (1 HBAR = 100 PCT)
+/// Allows user to purchase PCTT tokens with HBAR via wallet approval
+/// Flow:
+///   1. User selects HBAR amount
+///   2. Opens wallet WebView in "purchase mode" to sign HBAR transfer
+///   3. HashConnect sends transaction to HashPack for approval
+///   4. On success, backend verifies on-chain and credits PCTT
 
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
-import '../services/web3_auth_service.dart';
 import '../viewmodels/auth_viewmodel.dart';
 
 class BuyCoinsSheet extends StatefulWidget {
   final int currentBalance;
-  final VoidCallback? onPurchaseComplete;
+  final void Function(int amount)? onPurchaseComplete;
 
   const BuyCoinsSheet({
     Key? key,
@@ -28,7 +30,7 @@ class BuyCoinsSheet extends StatefulWidget {
   static Future<void> show(
     BuildContext context, {
     required int currentBalance,
-    VoidCallback? onPurchaseComplete,
+    void Function(int amount)? onPurchaseComplete,
   }) {
     return showModalBottomSheet(
       context: context,
@@ -50,14 +52,13 @@ class BuyCoinsSheet extends StatefulWidget {
 
 class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
   final _api = ApiService();
-  final _web3 = Web3AuthService();
   final _amountController = TextEditingController(text: '1');
   bool _isLoading = false;
   String? _error;
   Map<String, dynamic>? _result;
   String? _statusMessage;
 
-  static const int _exchangeRate = 100; // 1 HBAR = 100 PCT
+  static const int _exchangeRate = 100; // 1 HBAR = 100 PCTT
   static const List<int> _quickAmounts = [1, 5, 10, 50, 100];
 
   int get _hbarAmount => int.tryParse(_amountController.text) ?? 0;
@@ -69,71 +70,51 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
     super.dispose();
   }
 
-  /// Full purchase flow matching web:
-  /// 1. Fetch treasury EVM address
-  /// 2. Send HBAR via wallet (user approves in HashPack)
-  /// 3. Credit PCT via backend
+  /// Purchase flow: close bottom sheet, open WebView for full purchase
   Future<void> _purchase() async {
     if (_hbarAmount <= 0) return;
 
+    // Capture references before any async gaps
     final authVM = context.read<AuthViewModel>();
     final walletAddress = authVM.user?.walletAddress;
+    final navigator = Navigator.of(context);
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    final onComplete = widget.onPurchaseComplete;
+    final hbar = _hbarAmount;
+    final pctt = _pctPreview;
 
     if (walletAddress == null || walletAddress.isEmpty) {
       setState(() => _error = 'Please link your wallet first from the dashboard');
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-      _error = null;
-      _result = null;
-      _statusMessage = 'Fetching treasury account...';
-    });
+    // Close the bottom sheet first, then open the WebView
+    // This avoids the "deactivated widget ancestor" error
+    navigator.pop();
 
-    try {
-      // Step 1: Get treasury EVM address from backend
-      final treasuryResponse = await _api.getTreasuryInfo();
-      final treasuryEvmAddress = treasuryResponse?['treasuryEvmAddress'] as String?;
+    // Open the full purchase WebView screen
+    final purchaseResult = await navigator.push<Map<String, dynamic>>(
+      MaterialPageRoute(
+        builder: (context) => _PurchaseWebViewScreen(
+          amountHbar: hbar,
+          treasuryAccountId: null, // Will be fetched inside
+          pcttAmount: pctt,
+        ),
+      ),
+    );
 
-      if (treasuryEvmAddress == null || treasuryEvmAddress.isEmpty) {
-        throw Exception('Treasury account not ready. Please try again later.');
-      }
-
-      // Step 2: Send HBAR transfer via wallet (user approves in HashPack)
-      setState(() => _statusMessage = 'Approve in HashPack...');
-
-      final txHash = await _web3.sendHbarTransfer(
-        treasuryEvmAddress: treasuryEvmAddress,
-        amountHbar: _hbarAmount.toDouble(),
+    if (purchaseResult != null && purchaseResult['success'] == true) {
+      // Refresh user data to update balance
+      await authVM.checkAuthStatus();
+      final creditedAmount = purchaseResult['pctAmount'] ?? pctt;
+      onComplete?.call(creditedAmount);
+      scaffoldMessenger.showSnackBar(
+        SnackBar(
+          content: Text('✓ $creditedAmount PCTT credited to your account!'),
+          backgroundColor: AppTheme.successColor,
+          duration: const Duration(seconds: 4),
+        ),
       );
-
-      // Step 3: Credit PCT tokens via backend
-      setState(() => _statusMessage = 'Crediting PCT tokens...');
-
-      final pctAmount = _hbarAmount * _exchangeRate;
-      final creditResponse = await _api.creditCoins(pctAmount);
-
-      if (creditResponse['success'] == true) {
-        setState(() {
-          _result = {
-            ...creditResponse,
-            'transactionHash': txHash,
-            'pctAmount': pctAmount,
-          };
-          _isLoading = false;
-          _statusMessage = null;
-        });
-        widget.onPurchaseComplete?.call();
-      } else {
-        throw Exception(creditResponse['error']?.toString() ?? 'Failed to credit PCT');
-      }
-    } catch (e) {
-      setState(() {
-        _error = e.toString().replaceAll('Exception: ', '');
-        _isLoading = false;
-        _statusMessage = null;
-      });
     }
   }
 
@@ -157,10 +138,11 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
           24, 16, 24,
           MediaQuery.of(context).viewInsets.bottom + 24,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
             // Drag handle
             Center(
               child: Container(
@@ -180,7 +162,7 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
                 Icon(Icons.monetization_on, color: AppTheme.neonGreen, size: 24),
                 const SizedBox(width: 10),
                 Text(
-                  'Buy PCT Tokens',
+                  'Buy PCTT Tokens',
                   style: GoogleFonts.spaceGrotesk(
                     color: AppTheme.textPrimary,
                     fontSize: 20,
@@ -191,7 +173,7 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Exchange Rate: 1 HBAR = $_exchangeRate PCT',
+              'Exchange Rate: 1 HBAR = $_exchangeRate PCTT',
               style: GoogleFonts.jetBrainsMono(
                 color: AppTheme.neonGreen.withOpacity(0.7),
                 fontSize: 12,
@@ -209,7 +191,6 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
               ),
               child: Column(
                 children: [
-                  // Wallet status
                   Row(
                     children: [
                       Icon(
@@ -232,16 +213,15 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  // PCT Balance
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        'PCT Balance',
+                        'PCTT Balance',
                         style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
                       ),
                       Text(
-                        '${widget.currentBalance} PCT',
+                        '${widget.currentBalance} PCTT',
                         style: GoogleFonts.jetBrainsMono(
                           color: AppTheme.neonGreen,
                           fontSize: 16,
@@ -350,7 +330,7 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
                       children: [
                         Text('You receive', style: TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
                         Text(
-                          '$_pctPreview PCT',
+                          '$_pctPreview PCTT',
                           style: GoogleFonts.spaceGrotesk(
                             color: AppTheme.neonGreen,
                             fontSize: 20,
@@ -388,52 +368,6 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
                 ),
               ),
 
-            // Success
-            if (_result != null)
-              Container(
-                padding: const EdgeInsets.all(12),
-                margin: const EdgeInsets.only(bottom: 12),
-                decoration: BoxDecoration(
-                  color: AppTheme.neonGreen.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.neonGreen.withOpacity(0.3)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.check_circle, color: AppTheme.neonGreen, size: 18),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Purchase successful!',
-                          style: GoogleFonts.spaceGrotesk(
-                            color: AppTheme.neonGreen,
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${_result!['pctAmount']} PCT tokens added to your account',
-                      style: TextStyle(color: AppTheme.neonGreen.withOpacity(0.8), fontSize: 12),
-                    ),
-                    if (_result!['transactionHash'] != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Tx: ${_shortenAddress(_result!['transactionHash'])}',
-                        style: GoogleFonts.jetBrainsMono(
-                          color: AppTheme.textTertiary,
-                          fontSize: 10,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-
             // Purchase button
             SizedBox(
               width: double.infinity,
@@ -448,56 +382,34 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                child: _isLoading
+                child: !walletLinked
                     ? Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppTheme.bgPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
+                          Icon(Icons.wallet, size: 18),
+                          const SizedBox(width: 8),
                           Text(
-                            _statusMessage ?? 'Processing...',
-                            style: GoogleFonts.spaceGrotesk(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      )
-                    : !walletLinked
-                        ? Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.wallet, size: 18),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Link wallet first',
-                                style: GoogleFonts.spaceGrotesk(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          )
-                        : Text(
-                            _result != null ? 'Purchase More' : 'Buy ${_pctPreview > 0 ? "$_pctPreview PCT" : "Tokens"}',
+                            'Link wallet first',
                             style: GoogleFonts.spaceGrotesk(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
+                        ],
+                      )
+                    : Text(
+                        'Buy ${_pctPreview > 0 ? "$_pctPreview PCTT" : "Tokens"}',
+                        style: GoogleFonts.spaceGrotesk(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
               ),
             ),
             const SizedBox(height: 8),
             Center(
               child: Text(
-                'Transaction requires wallet approval. Irreversible on Hedera testnet.',
+                'Opens wallet connection to sign the transaction.',
                 style: GoogleFonts.inter(
                   color: AppTheme.textTertiary,
                   fontSize: 10,
@@ -506,6 +418,7 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );
@@ -514,5 +427,264 @@ class _BuyCoinsSheetState extends State<BuyCoinsSheet> {
   String _shortenAddress(String address) {
     if (address.length <= 12) return address;
     return '${address.substring(0, 6)}...${address.substring(address.length - 4)}';
+  }
+}
+
+
+/// Full-screen WebView screen that handles the entire purchase flow:
+/// 1. Connects wallet via HashConnect
+/// 2. Signs the HBAR transfer transaction
+/// 3. Confirms the purchase with the backend
+/// 4. Returns the result
+class _PurchaseWebViewScreen extends StatefulWidget {
+  final int amountHbar;
+  final String? treasuryAccountId;
+  final int pcttAmount;
+
+  const _PurchaseWebViewScreen({
+    required this.amountHbar,
+    this.treasuryAccountId,
+    required this.pcttAmount,
+  });
+
+  @override
+  State<_PurchaseWebViewScreen> createState() => _PurchaseWebViewScreenState();
+}
+
+class _PurchaseWebViewScreenState extends State<_PurchaseWebViewScreen> {
+  late WebViewController _controller;
+  final _api = ApiService();
+  bool _isLoading = true;
+  bool _walletConnected = false;
+  bool _purchaseSetup = false;
+  bool _isConfirming = false;
+  String? _treasuryId;
+  String _statusText = 'Connecting wallet...';
+
+  @override
+  void initState() {
+    super.initState();
+    _initPurchase();
+  }
+
+  Future<void> _initPurchase() async {
+    // Fetch treasury ID before setting up the WebView
+    try {
+      _treasuryId = widget.treasuryAccountId ?? await _api.getTreasuryAccountId();
+      if (_treasuryId == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Treasury not available. Please try again later.'),
+              backgroundColor: AppTheme.errorColor,
+            ),
+          );
+          Navigator.of(context).pop(null);
+        }
+        return;
+      }
+    } catch (e) {
+      if (mounted) Navigator.of(context).pop(null);
+      return;
+    }
+
+    _setupWebView();
+  }
+
+  void _setupWebView() {
+    _controller = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(const Color(0xFF0a0a1a))
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onPageStarted: (_) {
+            if (mounted) setState(() => _isLoading = true);
+          },
+          onPageFinished: (_) {
+            if (mounted) setState(() => _isLoading = false);
+          },
+          onNavigationRequest: (request) async {
+            final url = request.url;
+            if (url.startsWith('http://') || url.startsWith('https://')) {
+              return NavigationDecision.navigate;
+            }
+            if (url.startsWith('hashpack://') || url.startsWith('hedera://')) {
+              try {
+                // ignore: deprecated_member_use
+                await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+              } catch (e) {
+                debugPrint('Could not launch deep link $url: $e');
+              }
+              return NavigationDecision.prevent;
+            }
+            return NavigationDecision.prevent;
+          },
+        ),
+      )
+      ..addJavaScriptChannel(
+        'FlutterChannel',
+        onMessageReceived: _handleJavaScriptMessage,
+      )
+      ..loadFlutterAsset('assets/web/wallet_connect.html');
+
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _handleJavaScriptMessage(JavaScriptMessage message) async {
+    try {
+      final data = jsonDecode(message.message) as Map<String, dynamic>;
+      final type = data['type'] as String?;
+
+      switch (type) {
+        case 'wallet_connected':
+          if (!_walletConnected && mounted) {
+            setState(() {
+              _walletConnected = true;
+              _statusText = 'Wallet connected! Setting up purchase...';
+            });
+            // Inject purchase setup now that wallet is connected
+            _injectPurchaseSetup();
+          }
+          break;
+
+        case 'transaction_success':
+          // HBAR transfer signed — now confirm with backend
+          if (mounted) {
+            setState(() {
+              _isConfirming = true;
+              _statusText = 'Verifying transaction on-chain...';
+            });
+          }
+          await _confirmPurchase(data);
+          break;
+
+        case 'transaction_error':
+          if (mounted) {
+            setState(() => _statusText = 'Transaction failed: ${data['error']}');
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Transaction failed: ${data['error'] ?? 'Unknown error'}'),
+                backgroundColor: AppTheme.errorColor,
+              ),
+            );
+          }
+          break;
+
+        case 'close':
+          if (mounted) Navigator.of(context).pop(null);
+          break;
+      }
+    } catch (e) {
+      debugPrint('Error handling JS message in purchase WebView: $e');
+    }
+  }
+
+  /// Confirm the purchase with the backend after HBAR transfer is signed
+  Future<void> _confirmPurchase(Map<String, dynamic> txData) async {
+    try {
+      final confirmResult = await _api.confirmBuy(
+        hbarTxId: txData['txId'] as String,
+        amountHbar: (txData['amountHbar'] as num).toDouble(),
+        userAccountId: txData['userAccountId'] as String,
+      );
+
+      if (!mounted) return;
+
+      if (confirmResult['success'] == true) {
+        // Remove WebView from widget tree to prevent SurfaceView buffer crash on pop
+        setState(() {
+          _controller = WebViewController(); // replace with empty
+        });
+        await Future.delayed(const Duration(milliseconds: 100));
+        
+        Navigator.of(context).pop({
+          'success': true,
+          'pctAmount': confirmResult['outputAmount'] ?? widget.pcttAmount,
+          'outboundTxId': confirmResult['outboundTxId'],
+        });
+      } else {
+        setState(() {
+          _isConfirming = false;
+          _statusText = 'Confirmation failed: ${confirmResult['error'] ?? 'Unknown'}';
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isConfirming = false;
+          _statusText = 'Error: ${e.toString().replaceAll('Exception: ', '')}';
+        });
+      }
+    }
+  }
+
+  void _injectPurchaseSetup() {
+    if (_purchaseSetup || _treasuryId == null) return;
+    _purchaseSetup = true;
+
+    final js = 'setupPurchase(${widget.amountHbar}, "$_treasuryId", ${widget.pcttAmount});';
+    _controller.runJavaScript(js);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0a0a1a),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0a0a1a),
+        title: Text(
+          'Buy ${widget.pcttAmount} PCTT',
+          style: GoogleFonts.spaceGrotesk(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.close, color: Colors.white),
+          onPressed: () => Navigator.of(context).pop(null),
+        ),
+      ),
+      body: Stack(
+        children: [
+          if (_controller != null)
+            WebViewWidget(controller: _controller),
+
+          // Loading overlay
+          if (_isLoading)
+            const Center(
+              child: CircularProgressIndicator(color: AppTheme.neonCyan),
+            ),
+
+          // Confirmation overlay
+          if (_isConfirming)
+            Container(
+              color: const Color(0xFF0a0a1a).withOpacity(0.9),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(color: AppTheme.neonGreen),
+                    const SizedBox(height: 24),
+                    Text(
+                      _statusText,
+                      style: GoogleFonts.spaceGrotesk(
+                        color: AppTheme.neonGreen,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'This may take a few seconds...',
+                      style: TextStyle(color: AppTheme.textTertiary, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }

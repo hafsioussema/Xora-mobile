@@ -5,7 +5,6 @@ import '../../viewmodels/auth_viewmodel.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animated_background.dart';
 import '../../widgets/holographic_core.dart';
-import '../../widgets/wallet_login_button.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback onNavigateToRegister;
@@ -26,6 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  bool _rememberMe = true;
 
   @override
   void dispose() {
@@ -225,6 +225,59 @@ class _LoginScreenState extends State<LoginScreen> {
                                           ? 'Min 6 chars'
                                           : null,
                                 ),
+                                const SizedBox(height: 16),
+                                
+                                // Remember Me
+                                Row(
+                                  children: [
+                                    SizedBox(
+                                      height: 24,
+                                      width: 24,
+                                      child: Checkbox(
+                                        value: _rememberMe,
+                                        onChanged: (value) {
+                                          setState(() => _rememberMe = value ?? true);
+                                        },
+                                        fillColor: MaterialStateProperty.resolveWith(
+                                          (states) => states.contains(MaterialState.selected) 
+                                              ? AppTheme.primaryColor 
+                                              : Colors.transparent,
+                                        ),
+                                        side: const BorderSide(color: AppTheme.textSecondary),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Text(
+                                      "Remember me",
+                                      style: TextStyle(
+                                        color: AppTheme.textSecondary,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    const Spacer(),
+                                    TextButton(
+                                      onPressed: () {
+                                        // TODO: Implement forgot password
+                                      },
+                                      style: TextButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        minimumSize: Size.zero,
+                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      child: const Text(
+                                        "Forgot password?",
+                                        style: TextStyle(
+                                          color: AppTheme.primaryColor,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                                 const SizedBox(height: 32),
 
                                 // Login Button
@@ -290,38 +343,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                     );
                                   },
-                                ),
-
-                                const SizedBox(height: 24),
-
-                                Row(
-                                  children: [
-                                    Expanded(
-                                        child: Divider(
-                                            color: AppTheme.borderColor)),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 16),
-                                      child: Text(
-                                        "OR",
-                                        style: TextStyle(
-                                          color: AppTheme.textTertiary,
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                        child: Divider(
-                                            color: AppTheme.borderColor)),
-                                  ],
-                                ),
-
-                                const SizedBox(height: 24),
-
-                                // Connect Wallet Button (Web3)
-                                WalletLoginButton(
-                                  onSuccess: widget.onLoginSuccess,
                                 ),
                               ],
                             ),

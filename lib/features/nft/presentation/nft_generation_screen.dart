@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
-import 'package:promptchain_mobile/widgets/glass_card.dart';
 import 'package:promptchain_mobile/widgets/animated_background.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 
@@ -289,14 +288,14 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
                             return;
                           }
 
-                          // Check PCT balance first
+                          // Check PCTT balance first
                           final cost = _supply > 1 ? 10 * _supply : 10;
                           try {
                             final balance = await ApiService().getMyPctBalance();
                             if (balance < cost) {
                               if (mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text('Insufficient PCT balance. Need $cost PCT, have $balance PCT.')),
+                                  SnackBar(content: Text('Insufficient PCTT balance. Need $cost PCTT, have $balance PCTT.')),
                                 );
                               }
                               return;
@@ -361,7 +360,7 @@ class _NftGenerationScreenState extends State<NftGenerationScreen> {
                           elevation: 0,
                         ),
                         child: Text(
-                          _isGenerating ? 'GENERATING...' : 'GENERATE (${_supply > 1 ? 10 * _supply : 10} PCT)',
+                          _isGenerating ? 'GENERATING...' : 'GENERATE (${_supply > 1 ? 10 * _supply : 10} PCTT)',
                           style: GoogleFonts.jetBrainsMono(
                             fontWeight: FontWeight.bold,
                           ),
