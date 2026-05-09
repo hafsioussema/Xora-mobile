@@ -89,27 +89,14 @@ class _LoginScreenState extends State<LoginScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            gradient: AppTheme.primaryGradient,
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppTheme.primaryColor.withOpacity(0.5),
-                                blurRadius: 20,
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.token, // Placeholder for Logo
-                            color: Colors.white,
-                            size: 24,
-                          ),
+                        Image.asset(
+                          'assets/images/logo.png',
+                          width: 32,
+                          height: 32,
                         ),
                         const SizedBox(width: 12),
                         const Text(
-                          "PROMPTCHAIN",
+                          "XORA",
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 24,
@@ -178,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   decoration: const InputDecoration(
                                     prefixIcon:
                                         Icon(Icons.alternate_email, size: 20),
-                                    hintText: "user@promptchain.com",
+                                    hintText: "user@xora.com",
                                   ),
                                   validator: (value) => (value == null ||
                                           value.isEmpty ||

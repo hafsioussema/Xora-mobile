@@ -288,7 +288,8 @@ class ApiService {
   /// Generate a new NFT
   Future<Map<String, dynamic>> generateNFT({
     required String prompt,
-    required String type,
+    required int supply,
+    required bool singleImage,
     required String modelId,
     required String provider,
     String? apiKey,
@@ -299,11 +300,12 @@ class ApiService {
         '/nft/generate',
         data: {
           'prompt': prompt,
-          'type': type,
+          'supply': supply,
+          'singleImage': singleImage,
           'modelId': modelId,
           'provider': provider,
           if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
-          if (style != null && style != 'none') 'style': style,
+          if (style != null && style != 'none') 'styles': [style],
         },
         options: Options(receiveTimeout: const Duration(seconds: 120)),
       );

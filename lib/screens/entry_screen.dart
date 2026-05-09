@@ -149,7 +149,7 @@ class EntryScreen extends StatelessWidget {
                   const SizedBox(height: 32),
                   _buildFeaturesGrid(),
 
-                  // --- WHY PROMPTCHAIN SECTION ---
+                  // --- WHY XORA SECTION ---
                   _buildWhyUsSection(),
 
                   const SizedBox(height: 100),
@@ -242,10 +242,10 @@ class EntryScreen extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.bolt, color: AppTheme.neonCyan, size: 20),
+              Image.asset('assets/images/logo.png', width: 20, height: 20),
               const SizedBox(width: 8),
               Text(
-                'PromptChain',
+                'Xora',
                 style: GoogleFonts.spaceGrotesk(
                   color: AppTheme.textPrimary,
                   fontWeight: FontWeight.bold,
@@ -267,7 +267,7 @@ class EntryScreen extends StatelessWidget {
           ),
           const SizedBox(height: 40),
           Text(
-            '© 2026 PromptChain AI Protocol. All rights reserved.',
+            '© 2026 Xora AI Protocol. All rights reserved.',
             style: GoogleFonts.jetBrainsMono(color: AppTheme.textTertiary.withOpacity(0.5), fontSize: 9),
             textAlign: TextAlign.center,
           ),
@@ -472,7 +472,7 @@ class EntryScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Join thousands of developers using PromptChain AI.',
+            'Join thousands of developers using Xora AI.',
             textAlign: TextAlign.center,
             style: GoogleFonts.inter(color: AppTheme.textSecondary),
           ),

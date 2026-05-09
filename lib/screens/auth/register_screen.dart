@@ -22,6 +22,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _lastNameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   @override
   void dispose() {
@@ -29,6 +30,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _lastNameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -205,6 +207,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             prefixIcon: Icons.lock_outline,
                             obscureText: true,
                             validator: (v) => v!.length < 8 ? 'Min 8 chars' : null,
+                          ),
+                          const SizedBox(height: 20),
+
+                          GlassTextField(
+                            controller: _confirmPasswordController,
+                            label: "Confirm Password",
+                            prefixIcon: Icons.lock_reset,
+                            obscureText: true,
+                            validator: (v) {
+                              if (v == null || v.isEmpty) return 'Required';
+                              if (v != _passwordController.text) return 'Passwords do not match';
+                              return null;
+                            },
                           ),
                           const SizedBox(height: 32),
 

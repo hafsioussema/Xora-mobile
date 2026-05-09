@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../models/collection_detail_model.dart';
 import '../models/opensea_nft_model.dart';
@@ -36,10 +37,16 @@ class OpenSeaService {
   // Proxy through the backend so the Android emulator can reach OpenSea.
   String get _proxyBaseUrl {
     if (kIsWeb) {
+      final envUrl = dotenv.env['API_BASE_URL']?.trim();
+      if (envUrl != null && envUrl.isNotEmpty) return '$envUrl/nft';
       return 'http://localhost:3001/api/nft';
     } else if (Platform.isAndroid) {
-      return 'http://192.168.1.121:3001/api/nft';
+      final envUrl = dotenv.env['API_BASE_URL_ANDROID']?.trim() ?? dotenv.env['API_BASE_URL']?.trim();
+      if (envUrl != null && envUrl.isNotEmpty) return '$envUrl/nft';
+      return 'http://192.168.1.129:3001/api/nft';
     } else {
+      final envUrl = dotenv.env['API_BASE_URL']?.trim();
+      if (envUrl != null && envUrl.isNotEmpty) return '$envUrl/nft';
       return 'http://localhost:3001/api/nft';
     }
   }

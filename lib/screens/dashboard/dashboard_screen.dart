@@ -18,10 +18,11 @@ import '../../features/trading_assistant/screens/trading_assistant_screen.dart';
 import '../../features/marketplace/presentation/marketplace_screen.dart';
 import '../../screens/explore/explore_screen.dart';
 import '../../screens/events/events_screen.dart';
-import '../../features/teachable/presentation/teachable_screen.dart';
+
 import '../../screens/audit/security_audit_screen.dart';
 import '../../screens/migration/cross_chain_migration_screen.dart';
 import '../../screens/chat/chat_screen.dart';
+import '../../screens/profile/profile_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final VoidCallback onLogout;
@@ -70,36 +71,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   final List<Map<String, dynamic>> _allActions = [
-    // AI HUB
-    {'title': 'My Workflows', 'desc': 'Manage your AI automations', 'icon': Icons.account_tree, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
-    {'title': 'Smart Generator', 'desc': 'Generate secure contracts with AI', 'icon': Icons.description, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
-    {'title': 'Contract History', 'desc': 'Browse & manage generated contracts', 'icon': Icons.history, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'live'},
-    {'title': 'Trading Assistant', 'desc': 'AI-powered signals & bots', 'icon': Icons.trending_up, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'live'},
-    {'title': 'NFT Generator', 'desc': 'Create unique NFT artwork', 'icon': Icons.palette, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'beta'},
-    {'title': 'My Collection', 'desc': 'Manage your NFT gallery', 'icon': Icons.collections, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
-    {'title': 'Marketplace', 'desc': 'Buy & Sell NFTs', 'icon': Icons.storefront, 'color': AppTheme.neonMagenta, 'category': 'AI HUB', 'status': 'new'},
-    {'title': 'NFT Explorer', 'desc': 'Browse OpenSea Marketplace', 'icon': Icons.explore, 'color': AppTheme.neonPurple, 'category': 'AI HUB', 'status': 'new'},
-    {'title': 'Events', 'desc': 'NFT campaigns & rewards', 'icon': Icons.event, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'new'},
-    {'title': 'Teachable AI', 'desc': 'Train custom AI models on-device', 'icon': Icons.psychology_alt, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'new'},
-    {'title': 'AI News Bot', 'desc': 'Real-time blockchain summaries', 'icon': Icons.newspaper, 'color': AppTheme.neonOrange, 'category': 'AI HUB', 'status': 'live'},
-    {'title': 'Web3 Chatbot', 'desc': 'Your personal crypto expert', 'icon': Icons.chat_bubble_outline, 'color': AppTheme.neonCyan, 'category': 'AI HUB', 'status': 'live'},
-    {'title': 'Security Auditor', 'desc': 'Automated code auditing', 'icon': Icons.security, 'color': AppTheme.neonGreen, 'category': 'AI HUB', 'status': 'live'},
-    
-    // DEV TOOLS
-    {'title': 'Cross-Chain Migration', 'desc': 'Migrate contracts across 16+ chains', 'icon': Icons.swap_horiz, 'color': AppTheme.neonPurple, 'category': 'DEV TOOLS', 'status': 'live'},
-    {'title': 'API/SDK Access', 'desc': 'REST & WebSocket APIs', 'icon': Icons.code, 'color': AppTheme.neonCyan, 'category': 'DEV TOOLS', 'status': 'live'},
-    {'title': 'LLM Deployment', 'desc': 'Deploy AI models on-chain', 'icon': Icons.psychology, 'color': AppTheme.neonPurple, 'category': 'DEV TOOLS', 'status': 'beta'},
-    {'title': 'Multi-Chain', 'desc': 'Deploy across 5+ blockchains', 'icon': Icons.layers, 'color': AppTheme.neonGreen, 'category': 'DEV TOOLS', 'status': 'live'},
-    
-    // INFRA
-    {'title': 'GPU Marketplace', 'desc': 'Rent GPU compute power', 'icon': Icons.storage, 'color': AppTheme.neonOrange, 'category': 'INFRA', 'status': 'beta'},
-    {'title': 'AI Infrastructure', 'desc': 'Deploy autonomous AI agents', 'icon': Icons.smart_toy, 'color': AppTheme.neonCyan, 'category': 'INFRA', 'status': 'live'},
-    {'title': 'Decentralized ML', 'desc': 'Distributed compute network', 'icon': Icons.public, 'color': AppTheme.neonPurple, 'category': 'INFRA', 'status': 'soon'},
-    
-    // ENTERPRISE
-    {'title': 'Launchpad', 'desc': 'Launch your token with ease', 'icon': Icons.rocket_launch, 'color': AppTheme.neonCyan, 'category': 'ENTERPRISE', 'status': 'live'},
-    {'title': 'Staking Port', 'desc': 'Custom staking infrastructure', 'icon': Icons.monetization_on, 'color': AppTheme.neonPurple, 'category': 'ENTERPRISE', 'status': 'live'},
-    {'title': 'Whitelabel', 'desc': 'Your brand, our technology', 'icon': Icons.branding_watermark, 'color': AppTheme.neonMagenta, 'category': 'ENTERPRISE', 'status': 'live'},
+    // DeFi & Trading
+    {'title': 'Trading Assistant', 'desc': 'AI-powered signals & bots', 'icon': Icons.trending_up, 'color': AppTheme.neonGreen, 'category': 'DeFi & Trading', 'status': 'live'},
+    {'title': 'AI News Bot', 'desc': 'Real-time blockchain summaries', 'icon': Icons.newspaper, 'color': AppTheme.neonOrange, 'category': 'DeFi & Trading', 'status': 'live'},
+    {'title': 'Web3 Chatbot', 'desc': 'Your personal crypto expert', 'icon': Icons.chat_bubble_outline, 'color': AppTheme.neonCyan, 'category': 'DeFi & Trading', 'status': 'live'},
+
+    // Smart Contracts
+    {'title': 'Smart Generator', 'desc': 'Generate secure contracts with AI', 'icon': Icons.description, 'color': AppTheme.neonCyan, 'category': 'Smart Contracts', 'status': 'live'},
+    {'title': 'Contract History', 'desc': 'Browse & manage generated contracts', 'icon': Icons.history, 'color': AppTheme.neonPurple, 'category': 'Smart Contracts', 'status': 'live'},
+    {'title': 'Security Auditor', 'desc': 'Automated code auditing', 'icon': Icons.security, 'color': AppTheme.neonGreen, 'category': 'Smart Contracts', 'status': 'live'},
+
+    // Creative & Workflows
+    {'title': 'My Workflows', 'desc': 'Manage your AI automations', 'icon': Icons.account_tree, 'color': AppTheme.neonCyan, 'category': 'Creative & Workflows', 'status': 'live'},
+    {'title': 'NFT Generator', 'desc': 'Create unique NFT artwork', 'icon': Icons.palette, 'color': AppTheme.neonMagenta, 'category': 'Creative & Workflows', 'status': 'beta'},
+    {'title': 'My Collection', 'desc': 'Manage your NFT gallery', 'icon': Icons.collections, 'color': AppTheme.neonCyan, 'category': 'Creative & Workflows', 'status': 'live'},
+    {'title': 'Marketplace', 'desc': 'Buy & Sell NFTs', 'icon': Icons.storefront, 'color': AppTheme.neonMagenta, 'category': 'Creative & Workflows', 'status': 'new'},
+    {'title': 'NFT Explorer', 'desc': 'Browse OpenSea Marketplace', 'icon': Icons.explore, 'color': AppTheme.neonPurple, 'category': 'Creative & Workflows', 'status': 'new'},
+    {'title': 'Events', 'desc': 'NFT campaigns & rewards', 'icon': Icons.event, 'color': AppTheme.neonOrange, 'category': 'Creative & Workflows', 'status': 'new'},
   ];
 
   @override
@@ -195,8 +183,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _buildActionGrid(filteredActions),
 
                       const SizedBox(height: 32),
-                      _buildProfileCard(user),
-                      const SizedBox(height: 40),
                     ],
                   ),
                 ),
@@ -253,7 +239,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildSearchAndFilters() {
-    final categories = ['AI HUB', 'DEV TOOLS', 'INFRA', 'ENTERPRISE'];
+    final categories = ['DeFi & Trading', 'Smart Contracts', 'Creative & Workflows'];
     
     return Column(
       children: [
@@ -365,40 +351,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onPurchaseComplete: _handlePurchaseComplete,
               ),
             ),
-            const SizedBox(width: 8),
-            _buildNotificationBell(),
-            const SizedBox(width: 8),
-            _buildUserAvatar(authVM.user?.firstName ?? 'U'),
             const SizedBox(width: 12),
-            _buildLogoutButton(context, authVM),
+            GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ProfileScreen(onLogout: widget.onLogout),
+                  ),
+                );
+              },
+              child: _buildUserAvatar(authVM.user?.firstName ?? 'U'),
+            ),
           ],
         ),
       ],
-    );
-  }
-
-  Widget _buildNotificationBell() {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: AppTheme.cardSurface.withOpacity(0.5),
-        shape: BoxShape.circle,
-        border: Border.all(color: AppTheme.glassBorder),
-      ),
-      child: Stack(
-        children: [
-          const Icon(Icons.notifications_none, color: AppTheme.textSecondary, size: 20),
-          Positioned(
-            right: 0,
-            top: 0,
-            child: Container(
-              width: 8,
-              height: 8,
-              decoration: const BoxDecoration(color: AppTheme.neonCyan, shape: BoxShape.circle),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -425,45 +392,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             fontSize: 16,
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildLogoutButton(BuildContext context, AuthViewModel authVM) {
-    return IconButton(
-      onPressed: () => _confirmLogout(context, authVM),
-      icon: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: AppTheme.neonMagenta.withOpacity(0.1),
-          shape: BoxShape.circle,
-          border: Border.all(color: AppTheme.neonMagenta.withOpacity(0.2)),
-        ),
-        child: const Icon(Icons.logout, color: AppTheme.neonMagenta, size: 20),
-      ),
-    );
-  }
-
-  void _confirmLogout(BuildContext context, AuthViewModel authVM) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppTheme.cardSurface,
-        title: Text('Logout', style: GoogleFonts.spaceGrotesk(color: AppTheme.textPrimary)),
-        content: Text('Are you sure you want to disconnect?', style: GoogleFonts.inter(color: AppTheme.textSecondary)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: GoogleFonts.inter(color: AppTheme.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              widget.onLogout();
-            },
-            child: Text('Logout', style: GoogleFonts.inter(color: AppTheme.neonMagenta, fontWeight: FontWeight.bold)),
-          ),
-        ],
       ),
     );
   }
@@ -521,11 +449,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                Navigator.push(
                 context,
                 MaterialPageRoute(builder: (context) => const EventsScreen()),
-              );
-            } else if (action['title'] == 'Teachable AI') {
-               Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => const TeachableScreen()),
               );
             } else if (action['title'] == 'Security Auditor') {
               Navigator.push(
@@ -628,48 +551,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         text,
         style: GoogleFonts.jetBrainsMono(color: color, fontSize: 7, fontWeight: FontWeight.bold),
       ),
-    );
-  }
-
-  Widget _buildProfileCard(dynamic user) {
-    return GlassCard(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'ACCOUNT PROFILE',
-            style: GoogleFonts.jetBrainsMono(
-              color: AppTheme.textTertiary,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 20),
-          _buildInfoRow('Full Name', user?.fullName ?? 'Anonymous'),
-          const Divider(color: AppTheme.glassBorder, height: 24),
-          _buildInfoRow('Email Address', user?.email ?? 'Not provided'),
-          const Divider(color: AppTheme.glassBorder, height: 24),
-          _buildInfoRow('Protocol Role', (user?.role ?? 'User').toUpperCase()),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoRow(String label, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label.toUpperCase(),
-          style: GoogleFonts.jetBrainsMono(color: AppTheme.textTertiary, fontSize: 10),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: GoogleFonts.inter(color: AppTheme.textPrimary, fontSize: 15, fontWeight: FontWeight.w500),
-        ),
-      ],
     );
   }
 }

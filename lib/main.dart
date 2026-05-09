@@ -47,7 +47,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'PromptChain',
+      title: 'Xora',
       theme: AppTheme.darkTheme,
       debugShowCheckedModeBanner: false,
       home: Consumer<AuthViewModel>(
