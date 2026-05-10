@@ -6,7 +6,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
-import 'package:promptchain_mobile/services/web3_auth_service.dart';
+import 'package:promptchain_mobile/services/wallet_webview_service.dart';
 
 /// Represents a single constructor input from the contract ABI
 class _ConstructorInput {
@@ -87,7 +87,7 @@ class DeploymentPanel extends StatefulWidget {
 
 class _DeploymentPanelState extends State<DeploymentPanel> {
   final ApiService _apiService = ApiService();
-  final Web3AuthService _web3Auth = Web3AuthService();
+  final WalletWebViewService _walletService = WalletWebViewService();
   bool _isDeploying = false;
   Map<String, dynamic>? _deploymentResult;
   bool _showCode = false;
@@ -115,50 +115,50 @@ class _DeploymentPanelState extends State<DeploymentPanel> {
         text: _defaultFor(inp.name, inp.type),
       );
     }
-    _initWallet();
-  }
-
-  Future<void> _initWallet() async {
-    try {
-      await _web3Auth.init(context);
-      final addr = _web3Auth.connectedAddress;
-      if (addr != null) {
-        setState(() {
-          _isWalletConnected = true;
-          _walletAddress = addr;
-        });
-      }
-    } catch (_) {}
+    // Check if wallet is already linked via the WebView service or passed in
+    if (widget.walletAccountId != null && widget.walletAccountId!.isNotEmpty) {
+      _isWalletConnected = true;
+      _walletAddress = widget.walletAccountId;
+    } else if (_walletService.isConnected && _walletService.connectedAccountId != null) {
+      _isWalletConnected = true;
+      _walletAddress = _walletService.connectedAccountId;
+    }
   }
 
   Future<void> _connectWallet() async {
     setState(() { _isConnecting = true; _walletError = null; });
     try {
-      await _web3Auth.init(context);
-      _web3Auth.openModal();
-      // Poll for connection for up to 60s
-      for (int i = 0; i < 120; i++) {
-        await Future.delayed(const Duration(milliseconds: 500));
-        final addr = _web3Auth.connectedAddress;
-        if (addr != null) {
-          setState(() {
-            _isWalletConnected = true;
-            _walletAddress = addr;
-            _isConnecting = false;
-          });
-          return;
-        }
+      // Open the HashConnect WebView screen
+      final result = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (context) => _WalletWebViewScreenForDeploy(
+            onWalletConnected: (accountId) {
+              setState(() {
+                _isWalletConnected = true;
+                _walletAddress = accountId;
+                _isConnecting = false;
+              });
+            },
+          ),
+        ),
+      );
+
+      if (!mounted) return;
+
+      // If the WebView returned without connecting
+      if (result != true && !_isWalletConnected) {
+        setState(() { _isConnecting = false; _walletError = 'Connection cancelled'; });
+      } else {
+        setState(() => _isConnecting = false);
       }
-      setState(() { _isConnecting = false; _walletError = 'Connection timed out'; });
     } catch (e) {
+      if (!mounted) return;
       setState(() { _isConnecting = false; _walletError = e.toString(); });
     }
   }
 
   Future<void> _disconnectWallet() async {
-    try {
-      await _web3Auth.disconnect();
-    } catch (_) {}
+    _walletService.disconnect();
     setState(() {
       _isWalletConnected = false;
       _walletAddress = null;
@@ -994,6 +994,87 @@ class _DeploymentPanelState extends State<DeploymentPanel> {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Helper widget that opens the WebView wallet connection screen
+/// and triggers a callback when a wallet is connected.
+class _WalletWebViewScreenForDeploy extends StatelessWidget {
+  final void Function(String accountId) onWalletConnected;
+
+  const _WalletWebViewScreenForDeploy({required this.onWalletConnected});
+
+  @override
+  Widget build(BuildContext context) {
+    // Import and use the existing WalletWebViewScreen
+    return _WebViewWalletPage(onWalletConnected: onWalletConnected);
+  }
+}
+
+class _WebViewWalletPage extends StatefulWidget {
+  final void Function(String accountId) onWalletConnected;
+
+  const _WebViewWalletPage({required this.onWalletConnected});
+
+  @override
+  State<_WebViewWalletPage> createState() => _WebViewWalletPageState();
+}
+
+class _WebViewWalletPageState extends State<_WebViewWalletPage> {
+  final WalletWebViewService _walletService = WalletWebViewService();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.bgPrimary,
+      appBar: AppBar(
+        title: const Text('Connect Wallet', style: TextStyle(color: Colors.white)),
+        backgroundColor: AppTheme.bgPrimary,
+        iconTheme: const IconThemeData(color: Colors.white),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(LucideIcons.wallet, color: AppTheme.neonGreen, size: 48),
+              const SizedBox(height: 24),
+              const Text(
+                'Connect your HashPack wallet\nvia the Dashboard first',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Go to Dashboard → Link Wallet to connect your Hedera wallet, then return here to deploy.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13),
+              ),
+              const SizedBox(height: 32),
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => Navigator.of(context).pop(false),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      gradient: const LinearGradient(colors: [AppTheme.neonGreen, AppTheme.neonCyan]),
+                    ),
+                    child: const Text(
+                      'Go Back',
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

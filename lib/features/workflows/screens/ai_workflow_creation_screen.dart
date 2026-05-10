@@ -313,7 +313,7 @@ class _AiWorkflowCreationScreenState extends State<AiWorkflowCreationScreen>
           await BuyCoinsSheet.show(
             context,
             currentBalance: _currentBalance ?? 0,
-            onPurchaseComplete: () => _estimate(prompt),
+            onPurchaseComplete: (amount) => _estimate(prompt),
           );
           return;
         }

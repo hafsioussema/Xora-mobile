@@ -7,12 +7,12 @@ import '../models/auth_request_model.dart';
 import '../models/user_model.dart';
 import '../services/api_service.dart';
 import '../services/local_storage_service.dart';
-import '../services/web3_auth_service.dart';
+import '../services/wallet_webview_service.dart';
 
 class AuthRepository {
   final ApiService _apiService = ApiService();
   final LocalStorageService _storageService = LocalStorageService();
-  final Web3AuthService _web3Service = Web3AuthService();
+  final WalletWebViewService _walletService = WalletWebViewService();
 
   /// Enregistrer un nouvel utilisateur
   Future<UserModel> register({
@@ -122,51 +122,38 @@ class AuthRepository {
     await _storageService.updateAccessToken(response['access_token']);
   }
 
-  // ========== WEB3 AUTHENTICATION ==========
-
-  /// Connexion avec wallet Web3 (SIWE)
-  Future<UserModel> loginWithWallet(BuildContext context) async {
-    final response = await _web3Service.authenticateWithWallet(context);
-    await _storageService.saveTokens(
-      response.accessToken,
-      response.refreshToken,
-    );
-    await _storageService.saveUserData(jsonEncode(response.user.toJson()));
-    return response.user;
-  }
-
-  /// Déconnecter le wallet Web3
-  Future<void> disconnectWallet() async {
-    await _web3Service.disconnect();
-  }
+  // ========== WALLET (HashConnect via WebView) ==========
 
   /// Vérifier si un wallet est connecté
-  bool get isWalletConnected => _web3Service.isConnected;
+  bool get isWalletConnected => _walletService.isConnected;
 
   /// Obtenir l'adresse du wallet connecté
-  String? get connectedWalletAddress => _web3Service.connectedAddress;
+  String? get connectedWalletAddress => _walletService.connectedAccountId;
 
-  // ========== WALLET LINKING (FLOW A) ==========
+  /// Déconnecter le wallet
+  Future<void> disconnectWallet() async {
+    _walletService.disconnect();
+  }
 
-  /// Lier un wallet au compte utilisateur déjà connecté
-  Future<UserModel> linkWalletToAccount(BuildContext context) async {
-    final result = await _web3Service.linkWalletToAccount(context);
-    
-    // Récupérer les données utilisateur mises à jour
-    final user = UserModel.fromJson(result['user']);
+  // ========== WALLET LINKING (FLOW A — HashConnect WebView) ==========
+
+  /// Refresh user data after wallet was linked via WebView
+  Future<UserModel> refreshUserAfterWalletLink() async {
+    final data = await _apiService.getCurrentUser();
+    final user = UserModel.fromJson(data);
     await _storageService.saveUserData(jsonEncode(user.toJson()));
     return user;
   }
 
   /// Délier le wallet du compte
   Future<void> unlinkWallet() async {
-    await _web3Service.unlinkWallet();
+    await _apiService.unlinkWallet();
+    _walletService.disconnect();
     
     // Mettre à jour les données utilisateur locales
     final userData = await _storageService.getUserData();
     if (userData != null) {
       final user = UserModel.fromJson(jsonDecode(userData));
-      // Créer un nouveau UserModel sans wallet
       final updatedUser = UserModel(
         id: user.id,
         email: user.email,

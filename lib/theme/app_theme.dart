@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Thème "PromptChain" - Dark Future Style
+/// Thème "Xora" - Dark Future Style
 class AppTheme {
   // Colors - Dark Future Palette
   static const Color backgroundDark = Color(0xFF0B0B15); // Deepest dark

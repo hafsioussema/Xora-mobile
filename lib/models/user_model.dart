@@ -25,7 +25,7 @@ class UserModel {
   /// Créer une instance UserModel à partir d'une réponse JSON
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
-      id: json['id'] as String,
+      id: (json['id'] ?? json['_id']) as String,
       email: json['email'] as String,
       firstName: json['firstName'] as String,
       lastName: json['lastName'] as String,

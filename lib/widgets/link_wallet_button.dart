@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../viewmodels/auth_viewmodel.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
+import '../screens/wallet/wallet_webview_screen.dart';
 import 'buy_coins_sheet.dart';
 
 /// Widget pour lier un wallet à un compte existant (FLOW A)
@@ -28,7 +29,6 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
   bool _isConnecting = false;
 
   Future<void> _handleLinkWallet() async {
-    // Web3 n'est pas supporté sur le web
     if (kIsWeb) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -45,30 +45,40 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
     setState(() => _isConnecting = true);
 
     try {
-      if (!mounted) return;
-      final authViewModel = context.read<AuthViewModel>();
-      await authViewModel.linkWalletToAccount(context);
-
-      if (!mounted) return;
-
-      if (authViewModel.error == null) {
-        // Succès - rafraîchir l'UI
-        setState(() => _isConnecting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Wallet linked successfully!'),
-            backgroundColor: AppTheme.successColor,
+      // Open WebView wallet connection screen
+      final result = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (context) => WalletWebViewScreen(
+            onWalletConnected: () {
+              debugPrint('Wallet connected via WebView');
+            },
+            onCancelled: () {
+              debugPrint('Wallet connection cancelled');
+            },
           ),
-        );
-        widget.onSuccess?.call();
+        ),
+      );
+
+      if (!mounted) return;
+
+      setState(() => _isConnecting = false);
+
+      if (result == true) {
+        // Wallet was linked — refresh user data
+        final authViewModel = context.read<AuthViewModel>();
+        await authViewModel.checkAuthStatus();
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Wallet linked successfully!'),
+              backgroundColor: AppTheme.successColor,
+            ),
+          );
+          widget.onSuccess?.call();
+        }
       } else {
-        setState(() => _isConnecting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(authViewModel.error!),
-            backgroundColor: AppTheme.errorColor,
-          ),
-        );
+        // User cancelled or connection failed
         widget.onError?.call();
       }
     } catch (e) {
@@ -76,22 +86,10 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
 
       setState(() => _isConnecting = false);
 
-      // Extract meaningful error message
-      String errorMessage;
       final errStr = e.toString().replaceAll('Exception: ', '');
-      if (errStr.contains('Could not open wallet modal')) {
-        errorMessage = 'Could not open wallet modal. Check your internet connection.';
-      } else if (errStr.contains('already linked')) {
-        errorMessage = 'This wallet is already linked to another account.';
-      } else if (errStr.contains('not connected') || errStr.contains('select a wallet')) {
-        errorMessage = errStr;
-      } else {
-        errorMessage = errStr;
-      }
-
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(errorMessage),
+          content: Text(errStr),
           backgroundColor: AppTheme.errorColor,
           duration: const Duration(seconds: 5),
         ),
@@ -146,7 +144,7 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
                       const Icon(Icons.account_balance_wallet, color: Colors.black, size: 20),
                       const SizedBox(width: 10),
                       Text(
-                        isWebPlatform ? 'WEB3 UNAVAILABLE' : 'LINK HEDERA WALLET',
+                        isWebPlatform ? 'WEB3 UNAVAILABLE' : 'CONNECT WALLET',
                         style: GoogleFonts.inter(
                           color: Colors.black,
                           fontWeight: FontWeight.bold,
@@ -230,10 +228,10 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
             ),
           ),
           const SizedBox(height: 12),
-          // Action buttons row: Buy PCT + Unlink
+          // Action buttons row: Buy PCTT + Unlink
           Row(
             children: [
-              // Buy PCT Button
+              // Buy PCTT Button
               Expanded(
                 child: SizedBox(
                   height: 40,
@@ -241,7 +239,7 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
                     onPressed: () => _openBuySheet(context),
                     icon: const Icon(Icons.monetization_on, size: 16),
                     label: Text(
-                      'BUY PCT',
+                      'BUY PCTT',
                       style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.bold),
                     ),
                     style: ElevatedButton.styleFrom(
@@ -277,16 +275,26 @@ class _LinkWalletButtonState extends State<LinkWalletButton> {
   }
 
   Future<void> _openBuySheet(BuildContext context) async {
-    final balance = await ApiService().getMyPctBalance();
-    if (!mounted) return;
-    BuyCoinsSheet.show(
-      context,
-      currentBalance: balance,
-      onPurchaseComplete: () {
-        // Trigger dashboard refresh if parent provided callback
-        widget.onSuccess?.call();
-      },
-    );
+    try {
+      final balance = await ApiService().getMyPctBalance();
+      if (!context.mounted) return;
+      BuyCoinsSheet.show(
+        context,
+        currentBalance: balance,
+        onPurchaseComplete: (amount) {
+          // Trigger dashboard refresh if parent provided callback
+          widget.onSuccess?.call();
+        },
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to load PCTT balance: $e'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
   }
 
   Future<void> _confirmUnlink(AuthViewModel authVM) async {

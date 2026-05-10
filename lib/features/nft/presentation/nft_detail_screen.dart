@@ -5,6 +5,9 @@ import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/widgets/animated_background.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 import 'package:promptchain_mobile/models/nft_model.dart';
+import 'package:promptchain_mobile/viewmodels/auth_viewmodel.dart';
+import 'package:promptchain_mobile/screens/wallet/wallet_webview_screen.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class NFTDetailScreen extends StatefulWidget {
@@ -45,13 +48,45 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
 
   Future<void> _loadUserData() async {
     try {
-      final userData = await _apiService.getCurrentUser();
-      setState(() {
-        _userCredits = userData['credits'] as int? ?? 0;
-      });
+      final balance = await _apiService.getMyPctBalance();
+      if (mounted) {
+        setState(() {
+          _userCredits = balance;
+        });
+      }
     } catch (e) {
       // Silently fail
     }
+  }
+
+  Future<bool> _ensureWalletConnected() async {
+    final authVM = context.read<AuthViewModel>();
+
+    if (authVM.user?.walletAddress != null) {
+      return true;
+    }
+
+    // Open WebView wallet connection
+    final result = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => const WalletWebViewScreen(),
+      ),
+    );
+
+    if (!mounted) {
+      return false;
+    }
+
+    if (result == true) {
+      // Refresh user data after wallet linking
+      await authVM.checkAuthStatus();
+      if (authVM.user?.walletAddress != null) {
+        return true;
+      }
+    }
+
+    _showErrorDialog('Please connect your Hedera wallet first.');
+    return false;
   }
 
   Future<void> _refreshNFT() async {
@@ -78,27 +113,96 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
       await _refreshNFT();
       setState(() => _isEditing = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Metadata updated successfully!')),
-        );
+        _showInfoDialog('Metadata updated successfully!');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update metadata: $e')),
-        );
+        _showErrorDialog('Failed to update metadata: $e');
       }
     } finally {
       setState(() => _isLoading = false);
     }
   }
 
+  void _showResultDialog({required String title, required String message, IconData? icon, Color? color, String? url}) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xFF1A1A2E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: (color ?? AppTheme.neonCyan).withOpacity(0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon ?? LucideIcons.checkCircle, color: color ?? AppTheme.neonCyan, size: 40),
+              ),
+              const SizedBox(height: 16),
+              Text(title, style: GoogleFonts.spaceGrotesk(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+              const SizedBox(height: 8),
+              Text(message, style: GoogleFonts.inter(color: AppTheme.textSecondary, fontSize: 14), textAlign: TextAlign.center),
+              const SizedBox(height: 24),
+              if (url != null)
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () { Navigator.pop(ctx); _openUrl(url); },
+                    icon: const Icon(LucideIcons.externalLink, size: 16),
+                    label: Text('View on Explorer', style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: color ?? AppTheme.neonCyan,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                  ),
+                ),
+              if (url != null) const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text('Close', style: GoogleFonts.inter(color: AppTheme.textSecondary)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showErrorDialog(String message) {
+    final cleaned = message.replaceAll(RegExp(r'^Exception:\s*'), '');
+    _showResultDialog(
+      title: 'Minting Failed',
+      message: cleaned,
+      icon: LucideIcons.alertCircle,
+      color: Colors.redAccent,
+    );
+  }
+
+  void _showInfoDialog(String message) {
+    _showResultDialog(
+      title: 'Success',
+      message: message,
+      icon: LucideIcons.checkCircle,
+      color: AppTheme.neonCyan,
+    );
+  }
+
   Future<void> _mintOnHedera() async {
-    const cost = 25;
+    if (!await _ensureWalletConnected()) return;
+
+    const cost = 2;
     if (_userCredits < cost) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Insufficient PCT. Need $cost PCT to mint.')),
-      );
+      _showErrorDialog('Insufficient PCTT. Need $cost PCTT to mint.');
       return;
     }
 
@@ -109,38 +213,31 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
         await _refreshNFT();
         await _loadUserData();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('NFT minted on Hedera! Serial #${result.serialNumber}'),
-              action: result.hashscanUrl != null
-                  ? SnackBarAction(
-                      label: 'View',
-                      onPressed: () => _openUrl(result.hashscanUrl!),
-                    )
-                  : null,
-            ),
+          _showResultDialog(
+            title: 'Minted on Hedera!',
+            message: 'Serial #${result.serialNumber}',
+            icon: LucideIcons.hexagon,
+            color: AppTheme.neonGreen,
+            url: result.hashscanUrl,
           );
         }
       } else {
         throw Exception(result.error ?? 'Minting failed');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to mint: $e')),
-        );
-      }
+      await _refreshNFT();
+      if (mounted) _showErrorDialog('$e');
     } finally {
       setState(() => _isLoading = false);
     }
   }
 
   Future<void> _mintOnEvm() async {
-    const cost = 25;
+    if (!await _ensureWalletConnected()) return;
+
+    const cost = 50;
     if (_userCredits < cost) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Insufficient PCT. Need $cost PCT to mint.')),
-      );
+      _showErrorDialog('Insufficient PCTT. Need $cost PCTT to mint.');
       return;
     }
 
@@ -151,38 +248,31 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
         await _refreshNFT();
         await _loadUserData();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('NFT minted on EVM!'),
-              action: result.explorerUrl != null
-                  ? SnackBarAction(
-                      label: 'View',
-                      onPressed: () => _openUrl(result.explorerUrl!),
-                    )
-                  : null,
-            ),
+          _showResultDialog(
+            title: 'Minted on EVM!',
+            message: 'Transaction confirmed on-chain.',
+            icon: LucideIcons.wallet,
+            color: Colors.blue,
+            url: result.explorerUrl,
           );
         }
       } else {
         throw Exception(result.error ?? 'Minting failed');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to mint: $e')),
-        );
-      }
+      await _refreshNFT();
+      if (mounted) _showErrorDialog('$e');
     } finally {
       setState(() => _isLoading = false);
     }
   }
 
   Future<void> _mintOnSolana() async {
-    const cost = 25;
+    if (!await _ensureWalletConnected()) return;
+
+    const cost = 1;
     if (_userCredits < cost) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Insufficient PCT. Need $cost PCT to mint.')),
-      );
+      _showErrorDialog('Insufficient PCTT. Need $cost PCTT to mint.');
       return;
     }
 
@@ -193,27 +283,20 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
         await _refreshNFT();
         await _loadUserData();
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('NFT minted on Solana!'),
-              action: result.explorerUrl != null
-                  ? SnackBarAction(
-                      label: 'View',
-                      onPressed: () => _openUrl(result.explorerUrl!),
-                    )
-                  : null,
-            ),
+          _showResultDialog(
+            title: 'Minted on Solana!',
+            message: 'Transaction confirmed on-chain.',
+            icon: LucideIcons.zap,
+            color: AppTheme.neonPurple,
+            url: result.explorerUrl,
           );
         }
       } else {
         throw Exception(result.error ?? 'Minting failed');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to mint: $e')),
-        );
-      }
+      await _refreshNFT();
+      if (mounted) _showErrorDialog('$e');
     } finally {
       setState(() => _isLoading = false);
     }
@@ -228,9 +311,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
 
   Future<void> _downloadImage() async {
     // Implement download functionality
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Download started...')),
-    );
+    _showInfoDialog('Download started...');
   }
 
   @override
@@ -246,7 +327,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
           onPressed: () => Navigator.pop(context, true),
         ),
         actions: [
-          // PCT Balance
+          // PCTT Balance
           Container(
             margin: const EdgeInsets.only(right: 16),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -268,7 +349,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  '$_userCredits PCT',
+                  '$_userCredits PCTT',
                   style: GoogleFonts.jetBrainsMono(
                     color: AppTheme.neonGreen,
                     fontSize: 11,
@@ -294,7 +375,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                       child: Hero(
                         tag: 'nft-${_nft.id}',
                         child: Container(
-                          height: 350,
+                          height: MediaQuery.of(context).size.height * 0.4,
                           margin: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(24),
@@ -314,7 +395,7 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                               fit: StackFit.expand,
                               children: [
                                 Image.network(
-                                  _nft.imageUrl,
+                                  _resolveImageUrl(_nft.imageUrl),
                                   fit: BoxFit.cover,
                                   errorBuilder: (context, error, stackTrace) => Container(
                                     color: AppTheme.cardSurface,
@@ -511,57 +592,50 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
                             const SizedBox(height: 24),
 
                             // Minting Section
-                            if (!_nft.isMinted) ...[
-                              Text(
-                                'MINT ON BLOCKCHAIN',
-                                style: GoogleFonts.jetBrainsMono(
-                                  color: AppTheme.textTertiary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                            Text(
+                              'MINT ON BLOCKCHAIN',
+                              style: GoogleFonts.jetBrainsMono(
+                                color: AppTheme.textTertiary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
                               ),
-                              const SizedBox(height: 12),
+                            ),
+                            const SizedBox(height: 12),
+                            // Hedera
+                            if (_nft.isDeployed && _nft.hashscanUrl != null)
+                              _buildExplorerLink('View on HashScan', _nft.hashscanUrl!, AppTheme.neonGreen)
+                            else
                               _buildMintButton(
                                 'Mint on Hedera',
-                                '25 PCT',
+                                '2 PCTT',
                                 AppTheme.neonGreen,
                                 LucideIcons.hexagon,
-                                _nft.isDeployed ? null : _mintOnHedera,
+                                _mintOnHedera,
                               ),
-                              const SizedBox(height: 8),
+                            const SizedBox(height: 8),
+                            // EVM
+                            if (_nft.web3Minted && _nft.web3TxHash != null)
+                              _buildExplorerLink('View on EVM Explorer', 'https://sepolia.etherscan.io/tx/${_nft.web3TxHash}', Colors.blue)
+                            else
                               _buildMintButton(
                                 'Mint on EVM',
-                                '25 PCT',
+                                '50 PCTT',
                                 Colors.blue,
                                 LucideIcons.wallet,
-                                _nft.web3Minted ? null : _mintOnEvm,
+                                _mintOnEvm,
                               ),
-                              const SizedBox(height: 8),
+                            const SizedBox(height: 8),
+                            // Solana
+                            if (_nft.solanaMinted && _nft.solanaTxHash != null)
+                              _buildExplorerLink('View on Solana Explorer', 'https://explorer.solana.com/tx/${_nft.solanaTxHash}?cluster=devnet', AppTheme.neonPurple)
+                            else
                               _buildMintButton(
                                 'Mint on Solana',
-                                '25 PCT',
+                                '1 PCTT',
                                 AppTheme.neonPurple,
                                 LucideIcons.zap,
-                                _nft.solanaMinted ? null : _mintOnSolana,
+                                _mintOnSolana,
                               ),
-                            ] else ...[
-                              // Show minted status with links
-                              Text(
-                                'MINTED ON',
-                                style: GoogleFonts.jetBrainsMono(
-                                  color: AppTheme.textTertiary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              if (_nft.isDeployed && _nft.hashscanUrl != null)
-                                _buildExplorerLink('View on HashScan', _nft.hashscanUrl!, AppTheme.neonGreen),
-                              if (_nft.web3Minted && _nft.web3TxHash != null)
-                                _buildExplorerLink('View on EVM Explorer', 'https://sepolia.etherscan.io/tx/${_nft.web3TxHash}', Colors.blue),
-                              if (_nft.solanaMinted && _nft.solanaTxHash != null)
-                                _buildExplorerLink('View on Solana Explorer', 'https://explorer.solana.com/tx/${_nft.solanaTxHash}?cluster=devnet', AppTheme.neonPurple),
-                            ],
                             const SizedBox(height: 32),
                           ],
                         ),
@@ -637,9 +711,9 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
       child: GridView.builder(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          childAspectRatio: 2.5,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: MediaQuery.of(context).size.width > 600 ? 3 : 2,
+          childAspectRatio: MediaQuery.of(context).size.width > 400 ? 2.8 : 2.2,
           crossAxisSpacing: 16,
           mainAxisSpacing: 12,
         ),
@@ -761,5 +835,15 @@ class _NFTDetailScreenState extends State<NFTDetailScreen> {
   String _formatDate(DateTime date) {
     final months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
+  String _resolveImageUrl(String url) {
+    if (url.startsWith('http://localhost:3001/api')) {
+      return url.replaceFirst('http://localhost:3001/api', ApiService().baseUrl);
+    }
+    if (url.startsWith('http://localhost:3001')) {
+      return url.replaceFirst('http://localhost:3001', ApiService().baseUrl.replaceAll('/api', ''));
+    }
+    return url;
   }
 }
