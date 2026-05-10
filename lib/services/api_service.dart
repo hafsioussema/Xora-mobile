@@ -294,6 +294,7 @@ class ApiService {
     required String provider,
     String? apiKey,
     String? style,
+    String? referenceImage,
   }) async {
     try {
       final response = await _dio.post(
@@ -306,6 +307,7 @@ class ApiService {
           'provider': provider,
           if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
           if (style != null && style != 'none') 'styles': [style],
+          if (referenceImage != null) 'referenceImage': referenceImage,
         },
         options: Options(receiveTimeout: const Duration(seconds: 120)),
       );
@@ -338,12 +340,16 @@ class ApiService {
     }
   }
 
-  /// Mint an NFT on Hedera (server-side, costs 25 PCT)
+  /// Mint an NFT on Hedera (server-side, costs 2 PCTT)
   Future<MintResult> mintNFTHedera(String id, {String? accountId}) async {
     try {
       final response = await _dio.post(
         '/nft/$id/mint',
         data: accountId != null ? {'accountId': accountId} : {},
+        options: Options(
+          receiveTimeout: const Duration(seconds: 120),
+          sendTimeout: const Duration(seconds: 120),
+        ),
       );
       return MintResult.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
@@ -352,10 +358,16 @@ class ApiService {
     }
   }
 
-  /// Mint an NFT on EVM (server-side, costs 25 PCT)
+  /// Mint an NFT on EVM (server-side, costs 50 PCTT)
   Future<MintResult> mintNFTEvm(String id) async {
     try {
-      final response = await _dio.post('/nft/$id/evm-mint');
+      final response = await _dio.post(
+        '/nft/$id/evm-mint',
+        options: Options(
+          receiveTimeout: const Duration(seconds: 120),
+          sendTimeout: const Duration(seconds: 120),
+        ),
+      );
       return MintResult.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
       _logger.e('Mint NFT EVM error: ${e.message}');
@@ -363,10 +375,16 @@ class ApiService {
     }
   }
 
-  /// Mint an NFT on Solana (server-side, costs 25 PCT)
+  /// Mint an NFT on Solana (server-side, costs 1 PCTT)
   Future<MintResult> mintNFTSolana(String id) async {
     try {
-      final response = await _dio.post('/nft/$id/solana-server-mint');
+      final response = await _dio.post(
+        '/nft/$id/solana-server-mint',
+        options: Options(
+          receiveTimeout: const Duration(seconds: 120),
+          sendTimeout: const Duration(seconds: 120),
+        ),
+      );
       return MintResult.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
       _logger.e('Mint NFT Solana error: ${e.message}');
@@ -394,6 +412,28 @@ class ApiService {
       return response.data as Map<String, dynamic>;
     } on DioException catch (e) {
       _logger.e('Update NFT metadata error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Transfer NFT to user's permanent collection
+  Future<Map<String, dynamic>> transferNFTToCollection(String id) async {
+    try {
+      final response = await _dio.post('/nft/$id/transfer');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Transfer NFT error: ${e.message}');
+      throw _handleError(e);
+    }
+  }
+
+  /// Delete an NFT
+  Future<Map<String, dynamic>> deleteNFT(String id) async {
+    try {
+      final response = await _dio.delete('/nft/$id');
+      return response.data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      _logger.e('Delete NFT error: ${e.message}');
       throw _handleError(e);
     }
   }
@@ -1262,8 +1302,22 @@ class ApiService {
 
   Exception _handleError(DioException error) {
     if (error.response != null) {
-      final message =
-          error.response?.data['message'] ?? 'Une erreur s\'est produite';
+      final data = error.response?.data;
+      String message = 'An error occurred';
+      if (data is Map<String, dynamic>) {
+        final rawMessage = data['message'];
+        if (rawMessage is String) {
+          message = rawMessage;
+        } else if (rawMessage is List && rawMessage.isNotEmpty) {
+          message = rawMessage.first.toString();
+        } else if (data['error'] is String) {
+          message = data['error'] as String;
+        } else {
+          message = data.toString();
+        }
+      } else if (data is String && data.isNotEmpty) {
+        message = data;
+      }
       return Exception(message);
     } else if (error.type == DioExceptionType.connectionError) {
       final tried = _lastConnectivityFailureSummary;
@@ -1274,9 +1328,9 @@ class ApiService {
       return Exception(
           'Connection timeout to API server. Verify backend is running on 0.0.0.0:3001, same network routing, and firewall rules. ${tried != null ? 'Tried: $tried' : 'Current base URL: $baseUrl'}');
     } else if (error.type == DioExceptionType.receiveTimeout) {
-      return Exception('DÃ©lai d\'expiration de la rÃ©ception');
+      return Exception('Request timed out');
     } else {
-      return Exception(error.message ?? 'Erreur rÃ©seau inconnue');
+      return Exception(error.message ?? 'Unknown network error');
     }
   }
 

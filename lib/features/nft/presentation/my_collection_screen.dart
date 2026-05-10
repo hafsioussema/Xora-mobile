@@ -4,7 +4,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:promptchain_mobile/theme/app_theme.dart';
 import 'package:promptchain_mobile/widgets/animated_background.dart';
-import 'package:promptchain_mobile/widgets/link_wallet_button.dart';
 import 'package:promptchain_mobile/services/api_service.dart';
 import 'package:promptchain_mobile/models/nft_model.dart';
 import 'nft_detail_screen.dart';
@@ -47,15 +46,15 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
     try {
       final results = await Future.wait([
         _apiService.getUserNFTs(),
-        _apiService.getCurrentUser(),
+        _apiService.getMyPctBalance(),
       ]);
       
       final nftData = results[0] as List<dynamic>;
-      final userData = results[1] as Map<String, dynamic>;
+      final balance = results[1] as int;
       
       setState(() {
         _nfts = nftData.map((json) => GeneratedNFT.fromJson(json as Map<String, dynamic>)).toList();
-        _userCredits = userData['credits'] as int? ?? 0;
+        _userCredits = balance;
         _isLoading = false;
       });
     } catch (e) {
@@ -124,14 +123,15 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
           style: GoogleFonts.spaceGrotesk(
             color: Colors.white,
             fontWeight: FontWeight.bold,
-            fontSize: 20,
+            fontSize: 18,
           ),
         ),
+        titleSpacing: 0,
         actions: [
           // PCTT Balance Badge
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            margin: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            margin: const EdgeInsets.only(right: 12),
             decoration: BoxDecoration(
               color: AppTheme.cardSurface,
               borderRadius: BorderRadius.circular(20),
@@ -141,41 +141,23 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 8,
-                  height: 8,
+                  width: 6,
+                  height: 6,
                   decoration: const BoxDecoration(
                     color: AppTheme.neonGreen,
                     shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 5),
                 Text(
                   '$_userCredits PCTT',
                   style: GoogleFonts.jetBrainsMono(
                     color: AppTheme.neonGreen,
-                    fontSize: 11,
+                    fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
               ],
-            ),
-          ),
-          // NFT Count Badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            margin: const EdgeInsets.only(right: 16),
-            decoration: BoxDecoration(
-              color: AppTheme.cardSurface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppTheme.glassBorder),
-            ),
-            child: Text(
-              '${_filteredNfts.length} NFTs',
-              style: GoogleFonts.jetBrainsMono(
-                color: AppTheme.neonCyan,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
             ),
           ),
         ],
@@ -236,36 +218,6 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
               ),
               const SizedBox(height: 16),
 
-              // Wallet Connection
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.cardSurface.withOpacity(0.5),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.glassBorder),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'WEB3 CONNECTION',
-                        style: GoogleFonts.jetBrainsMono(
-                          color: AppTheme.textTertiary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      LinkWalletButton(onSuccess: _loadData),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-
               // Filters
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
@@ -302,11 +254,11 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
                               ? _buildEmptyState()
                               : GridView.builder(
                                   padding: const EdgeInsets.all(16),
-                                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                                    crossAxisCount: 2,
+                                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: MediaQuery.of(context).size.width > 600 ? 3 : 2,
                                     childAspectRatio: 0.75,
-                                    crossAxisSpacing: 16,
-                                    mainAxisSpacing: 16,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
                                   ),
                                   itemCount: _filteredNfts.length,
                                   itemBuilder: (context, index) {
@@ -528,7 +480,7 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
                 fit: StackFit.expand,
                 children: [
                   Image.network(
-                    nft.imageUrl,
+                    _resolveImageUrl(nft.imageUrl),
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) => Container(
                       color: AppTheme.cardSurface,
@@ -690,5 +642,15 @@ class _MyCollectionScreenState extends State<MyCollectionScreen> {
   String _formatDate(DateTime date) {
     final months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
     return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
+  String _resolveImageUrl(String url) {
+    if (url.startsWith('http://localhost:3001/api')) {
+      return url.replaceFirst('http://localhost:3001/api', ApiService().baseUrl);
+    }
+    if (url.startsWith('http://localhost:3001')) {
+      return url.replaceFirst('http://localhost:3001', ApiService().baseUrl.replaceAll('/api', ''));
+    }
+    return url;
   }
 }
