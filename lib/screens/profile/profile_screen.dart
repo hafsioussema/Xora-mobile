@@ -18,12 +18,15 @@ class ProfileScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppTheme.cardSurface,
-        title: Text('Logout', style: GoogleFonts.spaceGrotesk(color: AppTheme.textPrimary)),
-        content: Text('Are you sure you want to disconnect?', style: GoogleFonts.inter(color: AppTheme.textSecondary)),
+        title: Text('Logout',
+            style: GoogleFonts.spaceGrotesk(color: AppTheme.textPrimary)),
+        content: Text('Are you sure you want to disconnect?',
+            style: GoogleFonts.inter(color: AppTheme.textSecondary)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: GoogleFonts.inter(color: AppTheme.textSecondary)),
+            child: Text('Cancel',
+                style: GoogleFonts.inter(color: AppTheme.textSecondary)),
           ),
           TextButton(
             onPressed: () {
@@ -31,7 +34,9 @@ class ProfileScreen extends StatelessWidget {
               Navigator.pop(context); // Close profile screen
               onLogout();
             },
-            child: Text('Logout', style: GoogleFonts.inter(color: AppTheme.neonMagenta, fontWeight: FontWeight.bold)),
+            child: Text('Logout',
+                style: GoogleFonts.inter(
+                    color: AppTheme.neonMagenta, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -64,7 +69,8 @@ class ProfileScreen extends StatelessWidget {
               const Positioned.fill(child: AnimatedBackground()),
               SafeArea(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 24.0, vertical: 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -85,7 +91,9 @@ class ProfileScreen extends StatelessWidget {
                         ),
                         child: Center(
                           child: Text(
-                            user?.firstName.isNotEmpty == true ? user!.firstName[0].toUpperCase() : 'U',
+                            user?.firstName.isNotEmpty == true
+                                ? user!.firstName[0].toUpperCase()
+                                : 'U',
                             style: GoogleFonts.spaceGrotesk(
                               color: Colors.black,
                               fontWeight: FontWeight.bold,
@@ -118,9 +126,19 @@ class ProfileScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 20),
-                            _buildInfoRow('Full Name', user?.fullName ?? 'Anonymous'),
-                            const Divider(color: AppTheme.glassBorder, height: 24),
-                            _buildInfoRow('Email Address', user?.email ?? 'Not provided'),
+                            _buildInfoRow(
+                                'Full Name', user?.fullName ?? 'Anonymous'),
+                            const Divider(
+                                color: AppTheme.glassBorder, height: 24),
+                            _buildInfoRow(
+                                'Email Address', user?.email ?? 'Not provided'),
+                            const Divider(
+                                color: AppTheme.glassBorder, height: 24),
+                            _buildInfoRow(
+                                'Bio',
+                                user?.bio.isNotEmpty == true
+                                    ? user!.bio
+                                    : 'No bio yet'),
                           ],
                         ),
                       ),
@@ -139,9 +157,25 @@ class ProfileScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 20),
-                            _buildSettingsTile(context, Icons.email_outlined, 'Change Email Address', () => _showChangeEmailDialog(context)),
-                            const Divider(color: AppTheme.glassBorder, height: 24),
-                            _buildSettingsTile(context, Icons.lock_outline, 'Change Password', () => _showChangePasswordDialog(context)),
+                            _buildSettingsTile(
+                                context,
+                                Icons.edit_outlined,
+                                'Modify Profile',
+                                () => _showEditProfileDialog(context, authVM)),
+                            const Divider(
+                                color: AppTheme.glassBorder, height: 24),
+                            _buildSettingsTile(
+                                context,
+                                Icons.email_outlined,
+                                'Change Email Address',
+                                () => _showChangeEmailDialog(context)),
+                            const Divider(
+                                color: AppTheme.glassBorder, height: 24),
+                            _buildSettingsTile(
+                                context,
+                                Icons.lock_outline,
+                                'Change Password',
+                                () => _showChangePasswordDialog(context)),
                           ],
                         ),
                       ),
@@ -168,12 +202,16 @@ class ProfileScreen extends StatelessWidget {
       children: [
         Text(
           label.toUpperCase(),
-          style: GoogleFonts.jetBrainsMono(color: AppTheme.textTertiary, fontSize: 10),
+          style: GoogleFonts.jetBrainsMono(
+              color: AppTheme.textTertiary, fontSize: 10),
         ),
         const SizedBox(height: 4),
         Text(
           value,
-          style: GoogleFonts.inter(color: AppTheme.textPrimary, fontSize: 15, fontWeight: FontWeight.w500),
+          style: GoogleFonts.inter(
+              color: AppTheme.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w500),
         ),
       ],
     );
@@ -184,7 +222,8 @@ class ProfileScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppTheme.cardSurface,
-        title: Text('Change Email', style: GoogleFonts.spaceGrotesk(color: AppTheme.textPrimary)),
+        title: Text('Change Email',
+            style: GoogleFonts.spaceGrotesk(color: AppTheme.textPrimary)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -193,8 +232,10 @@ class ProfileScreen extends StatelessWidget {
               decoration: InputDecoration(
                 hintText: 'New Email Address',
                 hintStyle: const TextStyle(color: AppTheme.textSecondary),
-                enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.glassBorder)),
-                focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.neonCyan)),
+                enabledBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: AppTheme.glassBorder)),
+                focusedBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: AppTheme.neonCyan)),
               ),
             ),
           ],
@@ -202,20 +243,124 @@ class ProfileScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: GoogleFonts.inter(color: AppTheme.textSecondary)),
+            child: Text('Cancel',
+                style: GoogleFonts.inter(color: AppTheme.textSecondary)),
           ),
           TextButton(
             onPressed: () {
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Verification email sent to new address.', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                  content: Text('Verification email sent to new address.',
+                      style: TextStyle(
+                          color: Colors.black, fontWeight: FontWeight.bold)),
                   backgroundColor: AppTheme.neonCyan,
                   behavior: SnackBarBehavior.floating,
                 ),
               );
             },
-            child: Text('Update', style: GoogleFonts.inter(color: AppTheme.neonCyan, fontWeight: FontWeight.bold)),
+            child: Text('Update',
+                style: GoogleFonts.inter(
+                    color: AppTheme.neonCyan, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEditProfileDialog(BuildContext context, AuthViewModel authVM) {
+    final user = authVM.user;
+    final firstNameCtrl = TextEditingController(text: user?.firstName ?? '');
+    final lastNameCtrl = TextEditingController(text: user?.lastName ?? '');
+    final bioCtrl = TextEditingController(text: user?.bio ?? '');
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppTheme.cardSurface,
+        title: Text('Modify Profile',
+            style: GoogleFonts.spaceGrotesk(color: AppTheme.textPrimary)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: firstNameCtrl,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'First Name',
+                  labelStyle: const TextStyle(color: AppTheme.textTertiary),
+                  enabledBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.glassBorder)),
+                  focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.neonCyan)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: lastNameCtrl,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Last Name',
+                  labelStyle: const TextStyle(color: AppTheme.textTertiary),
+                  enabledBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.glassBorder)),
+                  focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.neonCyan)),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: bioCtrl,
+                maxLines: 3,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Bio',
+                  labelStyle: const TextStyle(color: AppTheme.textTertiary),
+                  enabledBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.glassBorder)),
+                  focusedBorder: const UnderlineInputBorder(
+                      borderSide: BorderSide(color: AppTheme.neonCyan)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Cancel',
+                style: GoogleFonts.inter(color: AppTheme.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              await authVM.updateProfile(
+                firstName: firstNameCtrl.text.trim(),
+                lastName: lastNameCtrl.text.trim(),
+                bio: bioCtrl.text.trim(),
+              );
+              if (context.mounted) {
+                final message = authVM.error != null
+                    ? authVM.error!
+                    : 'Profile updated successfully.';
+                final color = authVM.error != null
+                    ? AppTheme.neonMagenta
+                    : AppTheme.neonGreen;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(message,
+                        style: const TextStyle(
+                            color: Colors.black, fontWeight: FontWeight.bold)),
+                    backgroundColor: color,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            },
+            child: Text('Save',
+                style: GoogleFonts.inter(
+                    color: AppTheme.neonCyan, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
@@ -227,7 +372,8 @@ class ProfileScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppTheme.cardSurface,
-        title: Text('Change Password', style: GoogleFonts.spaceGrotesk(color: AppTheme.textPrimary)),
+        title: Text('Change Password',
+            style: GoogleFonts.spaceGrotesk(color: AppTheme.textPrimary)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -237,8 +383,10 @@ class ProfileScreen extends StatelessWidget {
               decoration: InputDecoration(
                 hintText: 'Current Password',
                 hintStyle: const TextStyle(color: AppTheme.textSecondary),
-                enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.glassBorder)),
-                focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.neonCyan)),
+                enabledBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: AppTheme.glassBorder)),
+                focusedBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: AppTheme.neonCyan)),
               ),
             ),
             const SizedBox(height: 16),
@@ -248,8 +396,10 @@ class ProfileScreen extends StatelessWidget {
               decoration: InputDecoration(
                 hintText: 'New Password',
                 hintStyle: const TextStyle(color: AppTheme.textSecondary),
-                enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.glassBorder)),
-                focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.neonCyan)),
+                enabledBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: AppTheme.glassBorder)),
+                focusedBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: AppTheme.neonCyan)),
               ),
             ),
             const SizedBox(height: 16),
@@ -259,8 +409,10 @@ class ProfileScreen extends StatelessWidget {
               decoration: InputDecoration(
                 hintText: 'Confirm New Password',
                 hintStyle: const TextStyle(color: AppTheme.textSecondary),
-                enabledBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.glassBorder)),
-                focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppTheme.neonCyan)),
+                enabledBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: AppTheme.glassBorder)),
+                focusedBorder: const UnderlineInputBorder(
+                    borderSide: BorderSide(color: AppTheme.neonCyan)),
               ),
             ),
           ],
@@ -268,27 +420,33 @@ class ProfileScreen extends StatelessWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: GoogleFonts.inter(color: AppTheme.textSecondary)),
+            child: Text('Cancel',
+                style: GoogleFonts.inter(color: AppTheme.textSecondary)),
           ),
           TextButton(
             onPressed: () {
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Password updated successfully.', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+                  content: Text('Password updated successfully.',
+                      style: TextStyle(
+                          color: Colors.black, fontWeight: FontWeight.bold)),
                   backgroundColor: AppTheme.neonGreen,
                   behavior: SnackBarBehavior.floating,
                 ),
               );
             },
-            child: Text('Update', style: GoogleFonts.inter(color: AppTheme.neonCyan, fontWeight: FontWeight.bold)),
+            child: Text('Update',
+                style: GoogleFonts.inter(
+                    color: AppTheme.neonCyan, fontWeight: FontWeight.bold)),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSettingsTile(BuildContext context, IconData icon, String title, VoidCallback onTap) {
+  Widget _buildSettingsTile(
+      BuildContext context, IconData icon, String title, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(8),
@@ -307,7 +465,8 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
             const Spacer(),
-            const Icon(Icons.chevron_right, color: AppTheme.textTertiary, size: 20),
+            const Icon(Icons.chevron_right,
+                color: AppTheme.textTertiary, size: 20),
           ],
         ),
       ),
